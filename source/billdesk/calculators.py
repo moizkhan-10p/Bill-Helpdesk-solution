@@ -252,6 +252,8 @@ def fuel_adjustment(b: Bill) -> Answer:
         return f"a fuel adjustment {kind} of {money(abs(f.amount))}{month}"
 
     text = f"This bill includes {join_words([describe(f) for f in items])}."
+    if any(f.month is None for f in items):
+        text += " The month it is for couldn't be read from the bill, so check the bill image."
     if len(items) > 1:
         text += f" Together that is {money(sum(f.amount for f in items))}."
     if any(f.month is None for f in items):

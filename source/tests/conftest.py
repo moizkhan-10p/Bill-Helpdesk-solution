@@ -58,4 +58,4 @@ class FakeClient:
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(api_key="test-key", seconds_between_calls=0, data_dir=tmp_path / "data")
+    return Settings(provider="gemini", api_key="test-key", seconds_between_calls=0, data_dir=tmp_path / "data")

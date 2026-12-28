@@ -2,13 +2,16 @@
 
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import images, prompts
 from .config import Settings
 from .errors import BillImageError
-from .model_client import ModelClient
 from .models import BillRecord, RawBill, Reading
 from .normalise import differences, normalise, vote
+
+if TYPE_CHECKING:
+    from .model_client import ModelClient
 
 log = logging.getLogger(__name__)
 NOT_A_BILL = ("No bill details could be read from this image. Check that it is a K-Electric, LESCO or IESCO bill, "
@@ -20,8 +23,20 @@ def is_bill(record: BillRecord) -> bool:
                                                record.payable_within_due_date, record.units_consumed))
 
 
+def open_reader(settings: Settings, client=None):
+    """The reader and model client that MODEL_PROVIDER asks for. Local reading has no client, and nothing here
+    ever switches from one provider to the other."""
+    if settings.local:
+        from .local_reader import LocalBillReader
+        return LocalBillReader(settings), None
+    if client is None:
+        from .model_client import ModelClient
+        client = ModelClient(settings)
+    return BillReader(client, settings), client
+
+
 class BillReader:
-    def __init__(self, client: ModelClient, settings: Settings):
+    def __init__(self, client: "ModelClient", settings: Settings):
         self.client = client
         self.settings = settings
 

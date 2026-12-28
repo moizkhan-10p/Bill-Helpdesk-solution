@@ -16,3 +16,7 @@ class ModelError(BillDeskError):
 class MissingKeyError(ModelError):
     def __init__(self):
         super().__init__("No API key is set. Add API_KEY to the .env file and restart the app.")
+
+
+class OcrError(BillDeskError):
+    """Local OCR isn't set up or couldn't run."""

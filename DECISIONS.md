@@ -6,7 +6,7 @@ Owner: write your answer in the last column, or write "OK" to accept the plan's 
 
 | # | Question | Plan's choice | Why, and the alternative | Your answer |
 |---|---|---|---|---|
-| D1 | Where may bill images be sent for reading? | **Gemini API with billing turned on** | See the comparison below. This one conflicts with "don't save them on any server", so it needs a clear yes. | **Option A, Gemini free tier** (28 Dec 2026). No billing account may be attached. |
+| D1 | Where may bill images be sent for reading? | **Gemini API with billing turned on** | See the comparison below. This one conflicts with "don't save them on any server", so it needs a clear yes. | **Local only** (29 Dec 2026): bills are read on this computer with PaddleOCR models and no image goes to any outside service. The gate passed the same day (`docs/9-local-ocr-plan.md`, 9.9.1), so local is the default. Gemini stays selectable with `MODEL_PROVIDER=gemini`, and the app never switches by itself. Replaces Option A, Gemini free tier (28 Dec 2026). |
 | D2 | How will you submit? | **ZIP upload** | The GitHub option requires a public repository. | **Git repository with limited access** (28 Dec 2026). Must be private. Confirm with the organisers that they accept this. |
 | D3 | What is the app built with? | **Flask with plain HTML, CSS and JavaScript** | This changes the first suggestion in chat, Streamlit. Flask makes "click a value, see it on the bill" and a custom layout straightforward, and is still one Python process with one start command. Streamlit is quicker to write but limits both. | **Any technology**, as long as it works properly, is easy to use and is easy to set up anywhere (28 Dec 2026). Flask stays. |
 | D4 | Which optional extras do we build? | **1) usage chart with unusual months, 2) show a value on the bill image, 3) Urdu reply, 4) sort and filter cases, 5) works on a phone-sized screen** | Built in this order, only after everything required works. Public deployment is left out for privacy. | **All five**, with zero billing (28 Dec 2026). |
@@ -74,3 +74,9 @@ Add one line per choice made during the build: date, choice, reason.
 - 2026-12-28: Added `httpx2` to requirements, because the Gemini SDK uses it and the code catches its network errors.
 - 2026-12-28: `doctor` tries each model twice instead of five times, so it reports problems quickly.
 - 2026-12-28: Gemini requests time out after 150 seconds, and no new try starts after about 5 minutes, so staff aren't left waiting without a message. The app shows each step and the time taken.
+- 2026-12-29: The owner approved the recommendations in `docs/9-local-ocr-plan.md` 9.2 (P1 to P5) with "Build all three, using the plan's recommendations, up to the score gate, Just dont hardcode any bill in the code base."
+- 2026-12-29: No bill value may appear anywhere in `billdesk/`, comments included. Example values in comments were replaced with invented ones, and a test compares the code with every label.
+- 2026-12-29: Local reading: a value read by one OCR pass and simply not found by the others is kept only if it is clear or confirmed by an enlarged crop. Two different values need a majority, otherwise the field is blank. Both cases are marked for staff to check.
+- 2026-12-29: The month of the IESCO fuel adjustment is printed only in Urdu, which neither tested model could read. Local mode leaves it blank and marks it, and the answer to question 3 says so.
+- 2026-12-29: `score` also reports how many wrong or blank values are marked for staff to check.
+- 2026-12-29: After the gate the owner chose "Use local. I make local the default, update the README, and keep Gemini selectable". This replaces P5 (remove Gemini).

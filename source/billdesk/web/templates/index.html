@@ -33,7 +33,7 @@
       <button id="fit" type="button">Fit</button>
       <button id="zoom-in" type="button">Zoom in</button>
       <button id="zoom-out" type="button">Zoom out</button>
-      <label class="switch"><input id="covered" type="checkbox"> Show what is sent to the model</label>
+      <label class="switch"{% if local %} hidden{% endif %}><input id="covered" type="checkbox"> Show what is sent to the model</label>
     </div>
     <p id="locate-note" class="small" role="status"></p>
     <div id="viewport" tabindex="0" aria-label="Bill image, scrollable"><div id="sheet"><img id="image" alt=""><div id="boxes"></div></div></div>
@@ -65,7 +65,7 @@
         <div id="reply-box" hidden>
           <label for="reply">Reply to the customer. Edit it before you copy it.</label>
           <textarea id="reply" rows="13"></textarea>
-          <div class="row"><button id="copy" class="primary" type="button">Copy</button><button id="translate" type="button">Translate to Urdu</button></div>
+          <div class="row"><button id="copy" class="primary" type="button">Copy</button><button id="translate" type="button"{% if local %} hidden{% endif %}>Translate to Urdu</button></div>
           <p id="reply-error" class="error" role="alert"></p>
           <div id="urdu-box" hidden>
             <label for="urdu">Urdu reply, from the text above</label>

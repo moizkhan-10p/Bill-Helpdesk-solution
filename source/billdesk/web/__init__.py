@@ -18,9 +18,9 @@ from ..checks import case_status, run_checks
 from ..config import Settings
 from ..errors import BillDeskError, MissingKeyError, ModelError
 from ..level1 import level1_for, to_json_line
-from ..model_client import ModelClient
 from ..models import Reading
-from ..reader import BillReader
+from ..ocr import NO_MODELS
+from ..reader import open_reader
 from ..store import CaseStore
 
 log = logging.getLogger(__name__)
@@ -42,6 +42,12 @@ def unusual_months(bill: Bill) -> set[str]:
 
 def _json(data, status: int = 200) -> Response:
     return Response(to_json_line(data), status, mimetype="application/json")
+
+
+def _notice(settings: Settings) -> str | None:
+    if settings.local:
+        return NO_MODELS if ocr.missing_models() else None
+    return None if settings.api_key else str(MissingKeyError())
 
 
 def _summary(case: dict, settings: Settings) -> dict:
@@ -82,11 +88,11 @@ def _detail(case: dict, settings: Settings) -> dict:
     return data
 
 
-def create_app(settings: Settings, client: ModelClient | None = None) -> Flask:
+def create_app(settings: Settings, client=None) -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD
-    client = client or ModelClient(settings)
-    reader, assistant, store = BillReader(client, settings), Assistant(client, settings), CaseStore(settings.data_dir)
+    reader, client = open_reader(settings, client)
+    assistant, store = Assistant(client, settings), CaseStore(settings.data_dir)
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="reader")   # one at a time suits request limits
     app.extensions["billdesk"] = {"store": store, "worker": worker}
 
@@ -161,12 +167,12 @@ def create_app(settings: Settings, client: ModelClient | None = None) -> Flask:
 
     @app.get("/")
     def page():
-        return render_template("index.html", questions=[text for _, text in STANDARD_QUESTIONS.values()])
+        return render_template("index.html", local=settings.local, questions=[text for _, text in STANDARD_QUESTIONS.values()])
 
     @app.get("/api/cases")
     def list_cases():
         return _json({"cases": [_summary(case, settings) for case in store.all()],
-                      "notice": None if settings.api_key else str(MissingKeyError())})
+                      "notice": _notice(settings)})
 
     @app.post("/api/cases")
     def add_cases():

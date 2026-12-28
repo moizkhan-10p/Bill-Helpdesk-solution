@@ -3,6 +3,7 @@ a wrong sum that was read twice is accepted, because the job is to copy the bill
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 
 from .models import (BillRecord, Fuel, HistoryMonth, LateStep, Line, Payment, RawBill, Reading,
                      Register)
@@ -186,3 +187,75 @@ def vote(first: BillRecord, second: BillRecord, third: BillRecord) -> Reading:
     result.net_metering_words = [w for w, n in words.items() if n >= 2]
     result.customer_type = _majority([r.customer_type for r in readings])[0]
     return Reading(record=result, disagreed=differences(first, second), unsettled=unsettled)
+
+
+# ---- readings by OCR, where a pass often misses a value it can't make out ----
+
+@dataclass
+class Combined:
+    record: BillRecord
+    conflicts: list[str]           # two passes read different values
+    alone: list[str]               # only one pass read a value
+    missing: list[str]             # nothing was read
+
+
+def combine(readings: list[BillRecord]) -> Combined:
+    """The value most passes read. Unlike vote, a pass that found nothing doesn't count against a value,
+    because OCR finding no text isn't evidence that none is printed. Two values with equal support give None."""
+    result = Combined(readings[0].model_copy(deep=True), [], [], [])
+
+    def settle(path: str, values: list):
+        counts = Counter(v for v in values if v is not None).most_common()
+        if not counts:
+            result.missing.append(path)
+            return None
+        if len(counts) > 1:
+            result.conflicts.append(path)
+            return counts[0][0] if counts[0][1] > counts[1][1] else None
+        if counts[0][1] == 1 and len(readings) > 1:
+            result.alone.append(path)
+        return counts[0][0]
+
+    for name in SCALARS:
+        value = settle(name, [getattr(r, name) for r in readings])
+        setattr(result.record, name, value if value is not None or name not in NEVER_NULL else readings[0].provider)
+    for name, fields in LISTS.items():
+        lists = [rows for r in readings if (rows := getattr(r, name))]
+        lengths = Counter(map(len, lists)).most_common()
+        if len(lengths) > 1:
+            result.conflicts.append(f"{name}.length")
+        length = max((n for n, count in lengths if count == lengths[0][1]), default=0)
+        lists = [rows for rows in lists if len(rows) == length]
+        rows = []
+        for i in range(length):
+            row = lists[0][i].model_copy()
+            for field in fields:
+                path = f"{name}[{i}].{field}"
+                value = settle(path, [getattr(rows_[i], field) for rows_ in lists])
+                setattr(row, field, value if value is not None or field not in NEVER_NULL else getattr(row, field))
+            if name == "late_payment":
+                texts = [rows_[i].payable_text for rows_ in lists if rows_[i].payable_text]
+                row.payable_text = texts[0] if texts and row.payable is None else None
+                row.period = next((rows_[i].period for rows_ in lists if rows_[i].period), None)
+            rows.append(row)
+        setattr(result.record, name, rows)
+    by_month = [{row.month: row for row in r.history} for r in readings]
+    result.record.history = [
+        HistoryMonth(month=month, **{f: settle(f"history[{month}].{f}", [getattr(rows[month], f) if month in rows else None
+                                                                          for rows in by_month]) for f in HISTORY})
+        for month in sorted(set().union(*by_month))]
+    words = Counter(word for r in readings for word in set(r.net_metering_words))
+    result.record.net_metering_words = [w for w, n in words.items() if n * 2 > len(readings)]
+    kinds = Counter(r.customer_type for r in readings if r.customer_type).most_common(1)
+    result.record.customer_type = kinds[0][0] if kinds else None
+    return result
+
+
+def set_value(record: BillRecord, path: str, value):
+    """Change one value by its path, such as 'arrears', 'charge_lines[0].amount' or 'history[2026-01].units'."""
+    if m := re.fullmatch(r"(\w+)\[([\d-]+)\]\.(\w+)", path):
+        rows = getattr(record, m[1])
+        row = next(r for r in rows if r.month == m[2]) if m[1] == "history" else rows[int(m[2])]
+        setattr(row, m[3], value)
+    else:
+        setattr(record, path, value)

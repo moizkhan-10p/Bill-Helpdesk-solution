@@ -224,8 +224,8 @@ function drawDetails() {
     ? table(name, ["Printed label", "Type", { text: "PKR", num: true }], rows.map((r, i) => el("tr", {}, el("th", { scope: "row" }, r.label), el("td", {}, typeName(r.type)), valueCell(r.amount, amount, `${path}[${i}]`, true))))
     : table(name, ["Printed label"], [el("tr", {}, el("td", { class: "absent" }, "No separate lines on the bill"))]);
   $("p-details").replaceChildren(...[
-    flagList("The readers never agreed on these, so they are left blank or need checking:", detail.unsettled),
-    flagList("The readers first disagreed on these. Check them against the image:", sure),
+    flagList("These couldn't be read with confidence, so they are left blank or need checking:", detail.unsettled),
+    flagList("These were read, but not clearly the first time. Check them against the image:", sure),
     el("p", { class: "small" }, "Select a value to outline it on the bill."),
     ...FIELDS.map(([caption, rows]) => table(caption, ["Field", { text: "Value", num: true }], rows.map(([key, label, show, path]) => el("tr", {}, el("th", { scope: "row" }, label), valueCell(l[key], show, path, true))))),
     lines("Charges", detail.charge_lines, "charge_lines"), lines("Taxes", detail.tax_lines, "tax_lines"),

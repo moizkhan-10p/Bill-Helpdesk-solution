@@ -100,7 +100,7 @@ def test_locate_finds_nothing():
 
 
 def test_app_runs_without_ocr(monkeypatch):
-    monkeypatch.setattr(ocr, "_engine", lambda: None)
+    monkeypatch.setattr(ocr, "_engine", lambda *_: None)
     assert ocr.words(Image.new("RGB", (300, 300))) == []
     assert not ocr.available()
 

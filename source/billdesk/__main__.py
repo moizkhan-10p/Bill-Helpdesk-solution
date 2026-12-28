@@ -1,4 +1,4 @@
-"""Commands: python -m billdesk doctor | app | run | check | score"""
+"""Commands: python -m billdesk doctor | models | app | run | check | score"""
 
 import argparse
 import logging
@@ -13,6 +13,31 @@ from .errors import BillDeskError
 
 class _Seen(BaseModel):
     number: str
+
+
+def local_doctor(settings) -> int:
+    """Read a drawn number with every OCR model, never a bill. The models only load when they are first used."""
+    import random
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    from . import ocr
+    ocr.configure(settings.ocr_threads)
+    print(f"Python             {sys.version.split()[0]}\nReading            on this computer, {settings.ocr_threads} threads")
+    problems = 0
+    for model in ocr.MODELS:
+        number = str(random.randint(10_000, 99_999))
+        picture = Image.new("RGB", (600, 300), "white")
+        ImageDraw.Draw(picture).text((150, 90), number, font=ImageFont.load_default(96), fill="black")
+        try:
+            good = number in "".join(line.text for line in ocr.lines(picture, model))
+            result = "working" if good else "runs, but misread the test image"
+        except BillDeskError as error:
+            good, result = False, f"PROBLEM: {error}"
+        problems += not good
+        print(f"OCR model {model:<8} {result}")
+    print("\nEverything needed is working." if not problems else "\nFix the problems above, then run doctor again.")
+    return 1 if problems else 0
 
 
 def doctor(settings) -> int:
@@ -54,15 +79,28 @@ def doctor(settings) -> int:
     return 1 if problems else 0
 
 
+def _answers(port: int) -> bool:
+    """Whether a program is already listening. Windows lets two programs share a port, so starting a second copy
+    of the app gives no error, and the older copy, with its older settings, could still get the bills."""
+    import socket
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def start_app(settings, port: int) -> int:
     from werkzeug.serving import make_server
 
     from .web import create_app
+    in_use = (f"Port {port} is already in use, maybe by another copy of this app. Stop that copy, "
+              f"or try: python -m billdesk app --port {port + 1}")
+    if _answers(port):
+        raise BillDeskError(in_use)
     app = create_app(settings)
     try:
         server = make_server("127.0.0.1", port, app, threaded=True)
     except (OSError, SystemExit):
-        raise BillDeskError(f"Port {port} is already in use. Try: python -m billdesk app --port {port + 1}") from None
+        raise BillDeskError(in_use) from None
     print(f"Bill helpdesk is running. Open http://127.0.0.1:{port} in your browser. Press Ctrl+C to stop.", flush=True)
     try:
         server.serve_forever()
@@ -76,7 +114,8 @@ def start_app(settings, port: int) -> int:
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m billdesk", description="Bill Helpdesk Assistant")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("doctor", help="test the API key, both models and OCR")
+    commands.add_parser("doctor", help="test everything that reading bills needs")
+    commands.add_parser("models", help="download the OCR model for reading bills on this computer")
     app = commands.add_parser("app", help="start the helpdesk app")
     app.add_argument("--port", type=int, default=8000)
     run = commands.add_parser("run", help="write level1.csv and level2.csv from a folder of bills")
@@ -98,17 +137,19 @@ def main(arguments: list[str] | None = None) -> int:
         if options.command == "check":
             from .batch import validate
             return _report(validate(options.templates, options.output))
+        if options.command == "models":
+            from .ocr import download_models
+            download_models()
+            return 0
         settings = load_settings()
         if options.command == "doctor":
-            return doctor(settings)
+            return local_doctor(settings) if settings.local else doctor(settings)
         if options.command == "app":
             return start_app(settings, options.port)
         from . import batch
         from .assistant import Assistant
-        from .model_client import ModelClient
-        from .reader import BillReader
-        client = ModelClient(settings)
-        reader = BillReader(client, settings)
+        from .reader import open_reader
+        reader, client = open_reader(settings)
         if options.command == "score":
             batch.score(options.bills, options.labels, reader, settings)
             return 0

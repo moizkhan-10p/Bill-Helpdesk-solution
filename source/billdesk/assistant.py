@@ -17,6 +17,7 @@ from .parsing import MONTH_WORD, date_name, month_name, month_number, parse_mont
 UNCONFIRMED = ("I couldn't confirm an answer to this from the figures on the bill. Please check the bill image "
                "before replying.")
 URDU_FAILED = "The Urdu version didn't keep every figure, so it isn't shown. Try again, or translate it by hand."
+NO_URDU = "Urdu replies aren't available when bills are read on this computer. Translate the reply by hand."
 
 # Clear wording that needs no model. Checked in order; every match is collected.
 KEYWORDS = [
@@ -127,6 +128,10 @@ class Assistant:
         by_keyword = keyword_tools(question, record.bill_month)
         if len(by_keyword) == 1 and len(question) <= 200:     # clear enough: saves a request
             return calculate(by_keyword[0], record, month)
+        if self.client is None:                               # local mode has no model to interpret the question
+            if by_keyword:
+                return _combine([calculate(t, record, month) for t in by_keyword])
+            return Answer(UNCONFIRMED, "unconfirmed")
         try:
             choice = self._choose(question, record)
             tools = [t for t in dict.fromkeys(choice.tools) if t in CALCULATORS]
@@ -164,6 +169,8 @@ class Assistant:
     def draft_reply_urdu(self, reply: str) -> str:
         if not reply.strip():
             raise BillDeskError("Write or draft the reply in English first.")
+        if self.client is None:
+            raise BillDeskError(NO_URDU)
         urdu = self.client.ask(self.settings.model, prompts.URDU.format(reply=reply), UrduReply).urdu.strip()
         kept = set(_numbers(urdu))
         lost = [n for n in _numbers(reply) if n > 12 and n not in kept]

@@ -18,7 +18,7 @@ def parse_amount(text) -> Decimal | None:
     if text is None:
         return None
     s = str(text).strip().replace("\u2212", "-").replace("\u2013", "-")
-    s = s.split("/")[0]                                   # "39411 / 2": 2 is months overdue
+    s = s.split("/")[0]                                   # "1234 / 2": 2 is months overdue
     s = re.sub(r"(?i)\b(?:rs|pkr)\b\.?|units?\b|kw\b|[=%]", " ", s).strip()
     negative = False
     if re.search(r"(?i)cr\.?$", s):
@@ -47,7 +47,7 @@ def month_number(text) -> int | None:
 
 
 def parse_month(text) -> str | None:
-    """'SEP 26', 'Jun-26', 'July 2026' or '05/26' to 'YYYY-MM'. No year gives None."""
+    """'JAN 20', 'Jan-20', 'January 2020' or '01/20' to 'YYYY-MM'. No year gives None."""
     s = str(text or "").strip().lstrip(":").strip()
     if m := re.fullmatch(rf"(?i)({MONTH_WORD})[\s\-/,.']*(\d{{4}}|\d{{2}})", s):
         return f"{_year(m[2])}-{_MONTH_NUMBER[m[1][:3].lower()]:02d}"
@@ -61,7 +61,7 @@ def parse_month(text) -> str | None:
 
 
 def parse_date(text) -> str | None:
-    """'22nd Sep 2026', '25 SEP 26' or '03/08/26' (day first) to 'YYYY-MM-DD'."""
+    """'1st Jan 2020', '01 JAN 20' or '01/02/20' (day first) to 'YYYY-MM-DD'."""
     s = str(text or "").strip()
     if m := re.fullmatch(rf"(?i)(\d{{1,2}})(?:st|nd|rd|th)?[\s\-/,.]*({MONTH_WORD})[\s\-/,.']*(\d{{4}}|\d{{2}})", s):
         day, month, year = int(m[1]), _MONTH_NUMBER[m[2][:3].lower()], _year(m[3])
@@ -96,7 +96,7 @@ def fmt(value: Decimal, places: int | None = None) -> str:
 
 
 def money(value: Decimal) -> str:
-    """'PKR 3,430.24', 'PKR 3,535' or '-PKR 54,770'."""
+    """'PKR 1,234.50', 'PKR 1,234' or '-PKR 1,234'."""
     value = value.quantize(Decimal("0.01"))
     size = abs(value)
     text = f"{size:,.0f}" if size == size.to_integral_value() else f"{size:,.2f}"
@@ -120,7 +120,7 @@ def date_name(iso: str) -> str:
 
 
 def spell_dates(text: str) -> str:
-    """Rewrite the dates inside a printed phrase: 'Till 12-Oct-26' to 'Till 12 October 2026'."""
+    """Rewrite the dates inside a printed phrase: 'Till 01-Jan-20' to 'Till 1 January 2020'."""
     pattern = (rf"(?i)\b\d{{1,2}}(?:st|nd|rd|th)?[\s\-/]*{MONTH_WORD}[\s\-/]*(?:\d{{4}}|\d{{2}})\b"
                r"|\b\d{1,2}[/\-.]\d{1,2}[/\-.](?:\d{4}|\d{2})\b")
 

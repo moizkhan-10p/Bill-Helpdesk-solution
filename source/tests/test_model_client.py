@@ -129,7 +129,7 @@ def test_schema_has_no_references_and_uses_nullable_types():
     assert schema["properties"]["provider"]["enum"] == ["KE", "LESCO", "IESCO"]
 
 
-NAMES = ["MODEL_PROVIDER", "MODEL_NAME", "SECOND_MODEL_NAME", "API_KEY", "THINKING_LEVEL", "SECONDS_BETWEEN_CALLS",
+NAMES = ["MODEL_PROVIDER", "OCR_THREADS", "OCR_MIN_CONFIDENCE", "MODEL_NAME", "SECOND_MODEL_NAME", "API_KEY", "THINKING_LEVEL", "SECONDS_BETWEEN_CALLS",
          "HIDE_PRIVATE_AREAS", "FPA_OUTSIDE_SUBTOTAL_IN_CHARGES", "MULTI_REGISTER_READINGS", "DATA_DIR"]
 
 
@@ -149,8 +149,14 @@ def test_example_settings_load_and_the_placeholder_is_not_a_key(env_file):
     from conftest import SOURCE
     example = (SOURCE / ".env.example").read_text(encoding="utf-8")
     loaded = load_settings(env_file(example))
+    assert loaded.local
     assert (loaded.model, loaded.second_model, loaded.api_key) == ("gemini-helium", "gemini-3.8-flash", "")
     assert [line.split("=")[0] for line in example.splitlines() if "=" in line] == NAMES
+
+
+def test_bills_stay_on_this_computer_unless_gemini_is_chosen(env_file):
+    assert load_settings(env_file("API_KEY=a-key")).local
+    assert not load_settings(env_file("MODEL_PROVIDER=gemini")).local
 
 
 def test_bad_setting_is_explained(env_file):

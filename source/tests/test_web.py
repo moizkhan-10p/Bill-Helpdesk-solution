@@ -113,7 +113,7 @@ def test_failed_case_can_be_read_again(settings):
 
 
 def test_no_key_shows_a_notice_and_saved_cases_still_work(settings, one):
-    app = App(Settings(api_key="", data_dir=settings.data_dir))
+    app = App(Settings(provider="gemini", api_key="", data_dir=settings.data_dir))
     listing = app.web.get("/api/cases").json
     assert "No API key is set" in listing["notice"] and listing["cases"][0]["state"] == "done"
 
@@ -138,3 +138,15 @@ def test_unusual_month_is_marked(settings):
     case_id = app.add(("bill.png", picture())).json["added"][0]
     history = app.web.get(f"/api/cases/{case_id}").json["history"]
     assert "2026-01" in [row["month"] for row in history if row["unusual"]]
+
+
+def test_a_second_copy_on_the_same_port_is_refused(settings):
+    """Windows would allow it, and the older copy could keep getting the bills."""
+    import socket
+
+    from billdesk.__main__ import start_app
+    from billdesk.errors import BillDeskError
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        with pytest.raises(BillDeskError, match="already in use"):
+            start_app(settings, other.getsockname()[1])
+    assert not settings.data_dir.exists()

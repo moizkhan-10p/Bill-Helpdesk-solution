@@ -23,3 +23,35 @@ cat >> ../DECISIONS.md <<'E'
 - 2026-12-28: Gemini requests time out after 150 seconds, and no new try starts after about 5 minutes, so staff aren't left waiting without a message. The app shows each step and the time taken.
 E
 cd /home/user && zip -qr $W/bill-helpdesk-update.zip bill-helpdesk/source/billdesk bill-helpdesk/source/tests bill-helpdesk/trajectory/session-log.md bill-helpdesk/DECISIONS.md -x '*__pycache__*'; unzip -l $W/bill-helpdesk-update.zip | awk '{print $4}' | grep -cE '\.env|/data/c|private'; echo $W
+
+## 28 December 2026: plan for local reading
+
+**Owner's prompt:** "this current solution uses online google models, I want it to use local model like PaddleOCR. What necessary changes will be required? plan everything and write .md file for it"
+
+**Done (Claude Code):** read the plan files and code, checked PaddleOCR documentation, and measured the installed PP-OCRv6 small models on the five training bills, on the owner's computer only. 319 of 334 labelled values were found somewhere in the OCR text. Wrote `docs/9-local-ocr-plan.md`. No application code changed.
+
+## 29 December 2026: medium and Urdu model test
+
+**Owner's prompt:** "Test medium models. I download the medium and Urdu models, measure them, then stop. No app changes"
+
+**Done (Claude Code):** downloaded three models into the virtual environment and checked them against RapidOCR's published checksums. Small detection with medium recognition found 323 of 334 labelled values, against 319 for small alone. The Urdu month on IESCO_0004 couldn't be read. Results are in `docs/9-local-ocr-plan.md`, 9.5.1. No application code changed.
+
+## 29 December 2026: local reading built, up to the gate
+
+**Owner's prompt:** "Build all three, using the plan's recommendations, up to the score gate, Just dont hardcode any bill in the code base."
+
+**Done (Claude Code), on branch `local-ocr`, not committed:** rules for K-Electric, LESCO and IESCO in `billdesk/extract/`, `layout.py`, `local_reader.py`, the `models` command, and local mode in `doctor`, the assistant and the app. `score` with local reading: 89 of 90 Level 1 fields, 182 of 186 history cells, and all 6 wrong or blank values marked for checking. 1,075 tests pass. A test now fails if any labelled bill value appears in the code.
+
+**Found on the way:** turning the images by 2 degrees made IESCO charges land one row out without a warning. The normal score didn't show it. Fixed, with tests. The bill images were never viewed by the model that wrote the code; it worked from OCR text with names and long numbers masked.
+
+## 29 December 2026: local reading made the default
+
+**Owner's prompt:** "Use local. I make local the default, update the README, and keep Gemini selectable"
+
+**Done (Claude Code):** `MODEL_PROVIDER` now defaults to `local` in the code, `.env.example` and the owner's `.env`. README rewritten for local setup, with Gemini as an option and the measured accuracy.
+
+## 29 December 2026: launch guide
+
+**Owner's prompt:** "create a launch.md file with step by step launch guide"
+
+**Done (Claude Code):** wrote `source/launch.md` and ran its commands. This showed that Windows lets two copies of the app share a port without an error, so an old copy could keep receiving bills. The app now refuses to start when the port already answers, with a test.

@@ -11,7 +11,7 @@ from .config import Settings
 from .errors import BillDeskError
 from .level1 import FIELDS, level1_for, to_json_line
 from .models import RawBill, Reading
-from .normalise import HISTORY, normalise
+from .normalise import HISTORY, flatten, normalise
 from .reader import BillReader
 
 log = logging.getLogger(__name__)
@@ -148,6 +148,12 @@ def validate(templates: Path, output: Path) -> list[str]:
 
 # ---- accuracy ----
 
+def _wrong_paths(truth, found) -> list[str]:
+    """Every value of the full reading that isn't what the label says."""
+    expected, actual = flatten(truth), flatten(found)
+    return [path for path in dict.fromkeys([*expected, *actual]) if expected.get(path) != actual.get(path)]
+
+
 def score(bills: Path, labels: Path, reader: BillReader, settings: Settings, say=print) -> tuple[int, int, int, int]:
     """Compare readings with hand-checked labels: Level 1 fields, then history cells."""
     files = sorted(labels.glob("*.json"))
@@ -155,6 +161,7 @@ def score(bills: Path, labels: Path, reader: BillReader, settings: Settings, say
         raise BillDeskError(f"No label files were found in {labels}.")
     readings = read_bills([f.stem for f in files], bills, reader, say)
     fields_right = fields = cells_right = cells = 0
+    marked = unmarked = 0
     for file in files:
         truth = normalise(RawBill.model_validate_json(file.read_text(encoding="utf-8")))
         found = readings[file.stem].record
@@ -175,10 +182,17 @@ def score(bills: Path, labels: Path, reader: BillReader, settings: Settings, say
                     cells_right += 1
                 else:
                     wrong.append(f"history {row.month} {cell}: read {value}, expected {getattr(row, cell)}")
+        for path in _wrong_paths(truth, found):
+            flagged = any(path == p or path.startswith((f"{p}.", f"{p}["))
+                          for p in readings[file.stem].disagreed + readings[file.stem].unsettled)
+            marked, unmarked = marked + flagged, unmarked + (not flagged)
+            if not flagged:
+                wrong.append(f"{path}: wrong, and staff are not told to check it")
         extra = set(rows) - {row.month for row in truth.history}
         wrong += [f"history {month}: not on the bill" for month in sorted(extra)]
         say(f"{file.stem}: {'all correct' if not wrong else ''}")
         for line in wrong:
             say(f"  {line}")
     say(f"\nLevel 1 fields: {fields_right} of {fields}\nHistory cells: {cells_right} of {cells}")
+    say(f"Wrong or blank values marked for staff to check: {marked} of {marked + unmarked}")
     return fields_right, fields, cells_right, cells
