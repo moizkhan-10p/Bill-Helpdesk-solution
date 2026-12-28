@@ -1,0 +1,49 @@
+{
+ "provider": "IESCO",
+ "tariff": "A-1A(01)",
+ "sanctioned_load": "3",
+ "customer_type": null,
+ "bill_month": "SEP 26",
+ "reading_date": "25 SEP 26",
+ "issue_date": "26 SEP 26",
+ "due_date": "08 OCT 26",
+ "registers": [
+  {"label": null, "multiplying_factor": "1", "previous": "9301", "current": "9459", "units": "158"}
+ ],
+ "units_consumed": "158",
+ "charge_lines": [
+  {"label": "Total Electricity Charges", "type": "energy", "amount": "6102"},
+  {"label": "Subsidies", "type": "subsidy", "amount": "3332"}
+ ],
+ "charges_subtotal": "2770",
+ "tax_lines": [],
+ "taxes_subtotal": "498",
+ "current_bill": "3267",
+ "arrears": "0",
+ "net_metering_benefit": null,
+ "outstanding_balance": null,
+ "payable_within_due_date": "3535",
+ "late_payment": [
+  {"period": "Till 12-Oct-26", "surcharge": "139", "percent": null, "payable": "3,674"},
+  {"period": "After 12-Oct-26", "surcharge": "277", "percent": null, "payable": "3,812"}
+ ],
+ "fuel_adjustments": [
+  {"label": "Total FPA", "month": "Jul 26", "amount": "267"}
+ ],
+ "net_metering_words": [],
+ "history": [
+  {"month": "Sep25", "units": "20", "bill": "215", "payment": "215"},
+  {"month": "Oct25", "units": "163", "bill": "1930", "payment": "1930"},
+  {"month": "Nov25", "units": "148", "bill": "1971", "payment": "1971"},
+  {"month": "Dec25", "units": "102", "bill": "1357", "payment": "1357"},
+  {"month": "Jan26", "units": "105", "bill": "1415", "payment": "1415"},
+  {"month": "Feb26", "units": "116", "bill": "2016", "payment": "2016"},
+  {"month": "Mar26", "units": "104", "bill": "2665", "payment": "2665"},
+  {"month": "Apr26", "units": "133", "bill": "3130", "payment": "3130"},
+  {"month": "May26", "units": "176", "bill": "3634", "payment": "3634"},
+  {"month": "Jun26", "units": "197", "bill": "894", "payment": "3600"},
+  {"month": "Jul26", "units": "110", "bill": "566", "payment": "0"},
+  {"month": "Aug26", "units": "47", "bill": "3198", "payment": "3198"}
+ ],
+ "payments": []
+}

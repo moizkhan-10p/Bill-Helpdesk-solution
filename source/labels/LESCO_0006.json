@@ -1,0 +1,46 @@
+{
+ "provider": "LESCO",
+ "tariff": "A-2a(04)",
+ "sanctioned_load": "1",
+ "customer_type": null,
+ "bill_month": "AUG 2026",
+ "reading_date": "26 AUG 26",
+ "issue_date": "29 AUG 26",
+ "due_date": "09 SEP 26",
+ "registers": [
+  {"label": null, "multiplying_factor": "1", "previous": "22238", "current": "22303", "units": "65"}
+ ],
+ "units_consumed": "65",
+ "charge_lines": [
+  {"label": "Total Electricity Charges", "type": "energy", "amount": "3,777.49"}
+ ],
+ "charges_subtotal": "3,777.49",
+ "tax_lines": [],
+ "taxes_subtotal": "1,723.51",
+ "current_bill": "5501",
+ "arrears": "39411 / 2",
+ "net_metering_benefit": null,
+ "outstanding_balance": null,
+ "payable_within_due_date": "44912",
+ "late_payment": [
+  {"period": "Up to 14/09/26", "surcharge": "176", "percent": null, "payable": "45088"},
+  {"period": "After 14/09/26", "surcharge": "351", "percent": null, "payable": "45263"}
+ ],
+ "fuel_adjustments": [],
+ "net_metering_words": [],
+ "history": [
+  {"month": "AUG 25", "units": "440", "bill": "52,906", "payment": "52,906"},
+  {"month": "SEP 25", "units": "407", "bill": "23,954", "payment": "25,632"},
+  {"month": "OCT 25", "units": "243", "bill": "15,558", "payment": null},
+  {"month": "NOV 25", "units": "166", "bill": "27,502", "payment": "27,502"},
+  {"month": "DEC 25", "units": "206", "bill": "13,486", "payment": null},
+  {"month": "JAN 26", "units": "124", "bill": "23,089", "payment": "23,089"},
+  {"month": "FEB 26", "units": "187", "bill": "12,775", "payment": null},
+  {"month": "MAR 26", "units": "257", "bill": "31,115", "payment": "31,692"},
+  {"month": "APR 26", "units": "264", "bill": "17,999", "payment": null},
+  {"month": "MAY 26", "units": "434", "bill": "47,317", "payment": "48,257"},
+  {"month": "JUN 26", "units": "350", "bill": "22,523", "payment": null},
+  {"month": "JUL 26", "units": "225", "bill": "38,441", "payment": null}
+ ],
+ "payments": []
+}

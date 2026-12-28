@@ -1,0 +1,62 @@
+{
+ "provider": "KE",
+ "tariff": "A1-R",
+ "sanctioned_load": "3",
+ "customer_type": "STAR",
+ "bill_month": "Apr-26",
+ "reading_date": "03-Apr-26",
+ "issue_date": "07-Apr-2026",
+ "due_date": "21st Apr 2026",
+ "registers": [
+  {"label": "Energy", "multiplying_factor": null, "previous": "8819", "current": "8970", "units": "151"}
+ ],
+ "units_consumed": "151 units",
+ "charge_lines": [
+  {"label": "Fixed Charges", "type": "fixed", "amount": "900.00"},
+  {"label": "Variable Upto 100 Units (Protected)", "type": "energy", "amount": "1,054.00"},
+  {"label": "Variable Upto 200 Units (Protected)", "type": "energy", "amount": "663.51"},
+  {"label": "Uniform Quarterly Adjustment", "type": "quarterly_adjustment", "amount": "52.91"},
+  {"label": "FCA :Feb-26", "type": "fpa", "amount": "125.27"},
+  {"label": "Additional Surcharge (PHL)", "type": "surcharge", "amount": "64.93"}
+ ],
+ "charges_subtotal": "2,860.62",
+ "tax_lines": [
+  {"label": "Electricity Duty", "type": "electricity_duty", "amount": "29.41"},
+  {"label": "Sales Tax u/s 3(1)", "type": "gst", "amount": "520.21"},
+  {"label": "MUCT (KMC)", "type": "municipal_tax", "amount": "20.00"}
+ ],
+ "taxes_subtotal": "569.62",
+ "current_bill": "3,430.24",
+ "arrears": "-0.53",
+ "net_metering_benefit": null,
+ "outstanding_balance": null,
+ "payable_within_due_date": "3,430",
+ "late_payment": [
+  {"period": "From 22-Apr-26 to 24-Apr-26", "surcharge": "143.03", "percent": "5%", "payable": "3,574"},
+  {"period": "After 24-Apr-26", "surcharge": "286.06", "percent": "10%", "payable": "3,716"}
+ ],
+ "fuel_adjustments": [
+  {"label": "FCA", "month": "Feb-26", "amount": "125.27"}
+ ],
+ "net_metering_words": [],
+ "history": [
+  {"month": "Apr", "units": "141", "bill": null, "payment": null},
+  {"month": "May", "units": "138", "bill": null, "payment": null},
+  {"month": "Jun", "units": "197", "bill": null, "payment": null},
+  {"month": "Jul", "units": "239", "bill": null, "payment": null},
+  {"month": "Aug", "units": "203", "bill": null, "payment": null},
+  {"month": "Sep", "units": "176", "bill": null, "payment": null},
+  {"month": "Oct", "units": "173", "bill": null, "payment": null},
+  {"month": "Nov", "units": "187", "bill": null, "payment": null},
+  {"month": "Dec", "units": "124", "bill": null, "payment": null},
+  {"month": "Jan", "units": "96", "bill": null, "payment": null},
+  {"month": "Feb", "units": "88", "bill": null, "payment": null},
+  {"month": "Mar", "units": "115", "bill": null, "payment": null},
+  {"month": "Apr", "units": "151", "bill": null, "payment": null}
+ ],
+ "payments": [
+  {"billed_month": "03/26", "billed_amount": "2,577.31", "pay_date": "16-Mar-26", "payment": "2577.00"},
+  {"billed_month": "02/26", "billed_amount": "2,782.51", "pay_date": "19-Feb-26", "payment": "2783.00"},
+  {"billed_month": "01/26", "billed_amount": "2,780.55", "pay_date": "15-Jan-26", "payment": "2780.00"}
+ ]
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bill helpdesk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1>Bill helpdesk</h1>
+  <button id="add" class="primary" type="button">Add bills</button>
+  <input id="files" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple hidden>
+</header>
+<div id="notice" class="notice" role="alert" hidden></div>
+<div id="message" class="notice" role="status" hidden></div>
+
+<main>
+  <section id="cases" class="panel" aria-label="Cases">
+    <div class="filters">
+      <label>Status <select id="f-status"><option value="">All</option><option>Ready</option><option>Needs review</option><option value="failed">Failed</option></select></label>
+      <label>Provider <select id="f-provider"><option value="">All</option><option value="KE">K-Electric</option><option>LESCO</option><option>IESCO</option></select></label>
+      <label>Sort <select id="f-sort"><option value="added">Newest</option><option value="due">Due date</option><option value="payable">Amount</option></select></label>
+    </div>
+    <ul id="case-list"></ul>
+    <p id="no-cases" class="empty">Add a customer's bill to start. PNG or JPG, one or more at a time.</p>
+  </section>
+
+  <section id="bill" class="panel" aria-label="Bill image">
+    <div class="tools">
+      <button id="fit" type="button">Fit</button>
+      <button id="zoom-in" type="button">Zoom in</button>
+      <button id="zoom-out" type="button">Zoom out</button>
+      <label class="switch"><input id="covered" type="checkbox"> Show what is sent to the model</label>
+    </div>
+    <p id="locate-note" class="small" role="status"></p>
+    <div id="viewport" tabindex="0" aria-label="Bill image, scrollable"><div id="sheet"><img id="image" alt=""><div id="boxes"></div></div></div>
+  </section>
+
+  <div id="work">
+    <section id="summary" class="panel" aria-label="Summary"></section>
+    <section id="tabs" class="panel" aria-label="Bill tools">
+      <div role="tablist" aria-label="Bill tools">
+        <button role="tab" id="t-questions" aria-controls="p-questions" aria-selected="true" type="button">Questions</button>
+        <button role="tab" id="t-check" aria-controls="p-check" aria-selected="false" tabindex="-1" type="button">Bill check</button>
+        <button role="tab" id="t-details" aria-controls="p-details" aria-selected="false" tabindex="-1" type="button">Details</button>
+        <button role="tab" id="t-usage" aria-controls="p-usage" aria-selected="false" tabindex="-1" type="button">Usage</button>
+      </div>
+      <div role="tabpanel" id="p-questions" aria-labelledby="t-questions">
+        <form id="ask">
+          <label for="question">Customer's question</label>
+          <textarea id="question" rows="2" maxlength="2000"></textarea>
+          <label for="standard">Or choose a common question</label>
+          <select id="standard"><option value="">Choose…</option>{% for q in questions %}<option>{{ q }}</option>{% endfor %}</select>
+          <button class="primary" type="submit">Answer</button>
+        </form>
+        <p id="ask-error" class="error" role="alert"></p>
+        <div id="answer-box" hidden>
+          <h3>Answer <span id="estimate" class="tag" hidden>Estimate</span></h3>
+          <p id="answer" aria-live="polite"></p>
+          <button id="draft" type="button">Draft reply</button>
+        </div>
+        <div id="reply-box" hidden>
+          <label for="reply">Reply to the customer. Edit it before you copy it.</label>
+          <textarea id="reply" rows="13"></textarea>
+          <div class="row"><button id="copy" class="primary" type="button">Copy</button><button id="translate" type="button">Translate to Urdu</button></div>
+          <p id="reply-error" class="error" role="alert"></p>
+          <div id="urdu-box" hidden>
+            <label for="urdu">Urdu reply, from the text above</label>
+            <textarea id="urdu" rows="11" lang="ur" dir="rtl"></textarea>
+            <button id="copy-urdu" type="button">Copy Urdu</button>
+          </div>
+        </div>
+      </div>
+      <div role="tabpanel" id="p-check" aria-labelledby="t-check" hidden></div>
+      <div role="tabpanel" id="p-details" aria-labelledby="t-details" hidden></div>
+      <div role="tabpanel" id="p-usage" aria-labelledby="t-usage" hidden></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

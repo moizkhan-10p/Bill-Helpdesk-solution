@@ -1,0 +1,49 @@
+{
+ "provider": "LESCO",
+ "tariff": "A-1b(03)T",
+ "sanctioned_load": "10",
+ "customer_type": null,
+ "bill_month": "JUL 2026",
+ "reading_date": "17 JUL 26",
+ "issue_date": "20 JUL 26",
+ "due_date": "30 JUL 26",
+ "registers": [
+  {"label": null, "multiplying_factor": "1", "previous": "11561", "current": "12578", "units": "1,017"},
+  {"label": null, "multiplying_factor": "1", "previous": "3260", "current": "3562", "units": "302"},
+  {"label": null, "multiplying_factor": "1", "previous": "21822", "current": "22859", "units": "1,037"},
+  {"label": null, "multiplying_factor": "1", "previous": "5", "current": "5", "units": null}
+ ],
+ "units_consumed": null,
+ "charge_lines": [
+  {"label": "Total Electricity Charges", "type": "energy", "amount": "17,367.77"}
+ ],
+ "charges_subtotal": "17,367.77",
+ "tax_lines": [],
+ "taxes_subtotal": "3,358.23",
+ "current_bill": "20726",
+ "arrears": "-75496",
+ "net_metering_benefit": null,
+ "outstanding_balance": null,
+ "payable_within_due_date": "54770CR",
+ "late_payment": [
+  {"period": "Up to 03/08/26", "surcharge": "0", "percent": null, "payable": "NOT TO BE PAID"},
+  {"period": "After 03/08/26", "surcharge": "0", "percent": null, "payable": "NOT TO BE PAID"}
+ ],
+ "fuel_adjustments": [],
+ "net_metering_words": ["NET METERING CONNECTION"],
+ "history": [
+  {"month": "JUL 25", "units": "781", "bill": "-35,552", "payment": null},
+  {"month": "AUG 25", "units": "225", "bill": "-21,364", "payment": null},
+  {"month": "SEP 25", "units": "-142", "bill": "-22,475", "payment": null},
+  {"month": "OCT 25", "units": "-176", "bill": "-21,274", "payment": null},
+  {"month": "NOV 25", "units": "-440", "bill": "-20,094", "payment": null},
+  {"month": "DEC 25", "units": "-162", "bill": "-29,501", "payment": null},
+  {"month": "JAN 26", "units": "359", "bill": "-8,052", "payment": null},
+  {"month": "FEB 26", "units": "-809", "bill": "-6,686", "payment": null},
+  {"month": "MAR 26", "units": "-818", "bill": "-38,209", "payment": null},
+  {"month": "APR 26", "units": "-402", "bill": "-34,226", "payment": null},
+  {"month": "MAY 26", "units": "-1955", "bill": "-30,243", "payment": null},
+  {"month": "JUN 26", "units": "-152", "bill": "-75,496", "payment": null}
+ ],
+ "payments": []
+}

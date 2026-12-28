@@ -1,0 +1,21 @@
+# Bills, templates and keys: never committed, never shipped
+private/
+.env
+.env.*
+!.env.example
+
+# Created at run time
+data/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
