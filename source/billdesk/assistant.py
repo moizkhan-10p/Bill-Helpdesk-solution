@@ -8,7 +8,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 from . import prompts
-from .calculators import CALCULATORS, STANDARD_QUESTIONS, Answer, Bill, calculate
+from .calculators import CALCULATORS, MONTH_AWARE, ONE_LINE, STANDARD_QUESTIONS, Answer, Bill, calculate
 from .config import Settings
 from .errors import BillDeskError, ModelError
 from .models import BillRecord
@@ -21,9 +21,9 @@ NO_URDU = "Urdu replies aren't available when bills are read on this computer. T
 
 # Clear wording that needs no model. Checked in order; every match is collected.
 KEYWORDS = [
-    ("net_metering", r"net.?meter|\bsolar\b"),
+    ("net_metering", r"net.?meter|\bsolar\b|\bexport"),
     ("fuel_adjustment", r"\bfpa\b|\bfca\b|fuel (?:price |charges? )?adjustment"),
-    ("late_payment", r"\blate\b|surcharge|(?:after|miss\w*) the due date|(?:don.?t|do not) pay"),
+    ("late_payment", r"\blate\b|(?<!additional )(?<!phl )(?<!fc )surcharge|(?:after|miss\w*) (?:the |my )?due date|(?:don.?t|do not) pay"),
     ("summer_winter", r"\bsummer\b.*\bwinter\b|\bwinter\b.*\bsummer\b"),
     ("before_tax", r"before (?:any )?tax|without (?:any )?tax|excluding tax"),
     ("cost_per_unit", r"(?:cost|price|pay\w*|rate).*(?:per|each|one|a single) unit|(?:per|each) unit"),
@@ -35,9 +35,41 @@ KEYWORDS = [
     ("same_units_as_last_month", r"same units as last month"),
     ("same_month_last_year", r"same month last year|this time last year"),
     ("recent_trend", r"last (?:3|three) months"),
-    ("why_high", r"why .*(?:high|much|expensive|big|large|increas\w+|gone up|went up)"),
-    ("amount_due", r"how much (?:do i|should i|must i|to) (?:have to )?pay|due date|when .*\bpay\b|total amount"),
+    ("why_high", r"why .*(?:high|much|expensive|big|large|increas\w+|go(?:ne|ing)? up|went up)"),
+    ("amount_due", r"how much (?:do i|should i|must i|to) (?:have to )?pay|due date|when .*\bpay\b|total amount(?! of)"
+                   r"|\bpayable\b|\bowe\b|last (?:date|day)|deadline"),
 ]
+
+
+# Facts printed on the bill. Used when nothing above fits, so "before taxes" isn't taken for a question about taxes.
+FACTS = [
+    ("tariff", r"\btariff\b"),
+    ("sanctioned_load", r"\bsanction\w*|\bload\b(?!.?shed)"),
+    ("bill_dates", r"(?:issue|reading|billing|bill) date|\bissued?\b|when .*\b(?:meter|reading)\b"
+                   r"|(?:bill|billing) month\b|(?:which|what) month"),
+    ("meter_readings", r"\breadings?\b(?! date)"),
+    ("arrears", r"\barrears?\b|\bdues\b|\bcredit\b(?! card)|\boutstanding\b|(?:previous|earlier|old|past|pending) (?:balance|bills?\b)"),
+    ("fixed_charges", r"\bfixed\b"),
+    ("energy_charges", r"(?:energy|variable) charge"),
+    ("quarterly_adjustment", r"\bquarterly\b|\bqta\b"),
+    ("additional_surcharge", r"(?:additional|phl|\bfc) surcharge"),
+    ("meter_rent", r"(?:meter|service) rent"),
+    ("subsidy", r"\bsubsid"),
+    ("sales_tax", r"\bsales tax\b|\bgst\b"),
+    ("electricity_duty", r"electricity duty"),
+    ("income_tax", r"income tax"),
+    ("municipal_tax", r"\bmunicipal\b|\bmuct\b|\bkmc\b"),
+    ("taxes", r"\btax(?:es)?\b|\bduties\b"),
+    ("charges", r"(?:total|electricity|what|which|all|list) (?:the |my )?charges\b|\bbreak ?down\b|charges (?:on|in) (?:my|the|this) bill"),
+    ("units_used", r"how many units|units? (?:consumed|used|billed|this month)|(?:my|total|current|monthly) (?:usage|consumption|units)"
+                   r"|how much (?:electricity|power|energy) (?:did|have|do) i (?:use|consume)"),
+]
+THIS_BILL = (r"(?:how much|what)(?: is|'?s| was)(?: my| the| this)?(?: total| current| electricity| month'?s)* bill\b"
+             r"(?! (?:month|number|date|no\b|for\b))|\bcurrent bill\b|\bbill amount\b|amount of (?:my|the|this) bill")
+EARLIER_BILL = r"\bbill(?:ed)?\b|\bcharged\b|\bpaid\b|did i pay"
+LAST_MONTH = r"(?:last|previous) month"
+COMPARE = r"compar|\bmore\b|\bless\b|\bthan\b|higher|lower|against"
+LONGER = r"\byear|annual|12 months|twelve months"     # a total over many months, which no fact here gives
 
 
 class ToolChoice(BaseModel):
@@ -81,10 +113,50 @@ def month_in_question(question: str, bill_month: str | None) -> str | None:
     return None
 
 
+def asked_month(question: str, bill_month: str | None) -> str | None:
+    """The month a question names, or the one before this bill for "last month"."""
+    month = month_in_question(question, bill_month)
+    if month is None and bill_month and re.search(LAST_MONTH, question.lower()):
+        return shift_month(bill_month, -1)
+    return month
+
+
+def fact_tools(text: str, other_month: bool) -> list[str]:
+    """Facts the question asks for. other_month: it is about a month before this bill."""
+    names = [name for name, pattern in FACTS if re.search(pattern, text)]
+    if "units_used" in names:
+        if re.search(LONGER, text):
+            return []
+        if other_month and re.search(COMPARE, text):
+            names[names.index("units_used")] = "compare_month"
+    if "taxes" in names and any(name in ONE_LINE and ONE_LINE[name][2] for name in names):
+        names.remove("taxes")
+    if "charges" in names and any(name in ONE_LINE for name in names):
+        names.remove("charges")
+    if "bill_dates" in names and "meter_readings" in names and not re.search(r"previous|current|present|\band\b", text):
+        names.remove("meter_readings")                         # "when was the reading taken"
+    if not names and other_month and re.search(EARLIER_BILL, text):
+        names = ["month_bill"]
+    if not names and re.search(THIS_BILL, text):
+        names = ["current_bill"]
+    return names
+
+
 def keyword_tools(question: str, bill_month: str | None) -> list[str]:
     text = question.lower().replace("\u2019", "'")
     names = [name for name, pattern in KEYWORDS if re.search(pattern, text)]
-    if not names and month_in_question(question, bill_month) and re.search(r"compar|usage|units?|consum|\bused?\b", text):
+    month = asked_month(question, bill_month)
+    other_month = bool(month and month != bill_month)
+    facts = fact_tools(text, other_month)
+    if names in ([], ["amount_due"]):
+        names = facts + names
+    elif names == ["payment_record"] and other_month and "how much" in text:
+        names = ["month_bill"]
+    else:
+        names += [name for name in facts if name in ("tariff", "sanctioned_load")]     # never part of another answer
+    if "late_payment" in names and "amount_due" in names:
+        names.remove("amount_due")                             # the late payment answer gives both
+    if not names and month and re.search(r"compar|usage|units?|consum|\bused?\b", text):
         names = ["compare_month"]
     return names
 
@@ -113,6 +185,16 @@ def _combine(answers: list[Answer]) -> Answer:
                   any(a.estimate for a in answers))
 
 
+def _from_bill(names: list[str], record: BillRecord, month: str | None) -> Answer:
+    """Run the calculators. A fact of this bill isn't passed off as the fact for another month."""
+    answer = _combine([calculate(name, record, month) for name in names])
+    facts = {name for name, _ in FACTS} - MONTH_AWARE
+    if month and record.bill_month and month[5:] != record.bill_month[5:] and facts & set(names):
+        note = f" This is from the {month_name(record.bill_month)} bill, which doesn't show it for {month_name(month)}."
+        return Answer(answer.text + note, answer.name, answer.estimate)
+    return answer
+
+
 class Assistant:
     def __init__(self, client, settings: Settings):
         self.client = client
@@ -124,13 +206,13 @@ class Assistant:
             raise BillDeskError("Type the customer's question first.")
         if name := standard_question(question):
             return calculate(name, record)
-        month = month_in_question(question, record.bill_month)
+        month = asked_month(question, record.bill_month)
         by_keyword = keyword_tools(question, record.bill_month)
         if len(by_keyword) == 1 and len(question) <= 200:     # clear enough: saves a request
-            return calculate(by_keyword[0], record, month)
+            return _from_bill(by_keyword, record, month)
         if self.client is None:                               # local mode has no model to interpret the question
             if by_keyword:
-                return _combine([calculate(t, record, month) for t in by_keyword])
+                return _from_bill(by_keyword, record, month)
             return Answer(UNCONFIRMED, "unconfirmed")
         try:
             choice = self._choose(question, record)
@@ -141,7 +223,7 @@ class Assistant:
             return self._write(question, record)
         except ModelError:
             if by_keyword:
-                return _combine([calculate(t, record, month) for t in by_keyword])
+                return _from_bill(by_keyword, record, month)
             raise
 
     def _choose(self, question: str, record: BillRecord) -> ToolChoice:

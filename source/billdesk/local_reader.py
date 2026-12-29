@@ -22,7 +22,7 @@ from .parsing import parse_amount, parse_date, parse_month, shift_month
 log = logging.getLogger(__name__)
 
 # Raise this whenever a rule, model or pass changes, so that saved readings made the old way aren't reused.
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 # (model, rows, columns): a quick look at the whole page, then enlarged halves, then the whole page again with
 # the more accurate reader. Halves run the full width, because a cut down the middle would split the tables.
@@ -174,6 +174,8 @@ class LocalBillReader:
         if record.units_consumed is None and len(record.registers) < 2:
             paths.append("units_consumed")
         paths += [f"fuel_adjustments[{i}].month" for i, f in enumerate(record.fuel_adjustments) if f.month is None]
+        if any(step.surcharge or step.payable for step in record.late_payment):
+            paths += [f"late_payment[{i}].period" for i, step in enumerate(record.late_payment) if step.period is None]
         needed = ("units",) if record.provider == "KE" else ("units", "bill")
         paths += [f"history[{row.month}].{name}" for row in record.history for name in needed if getattr(row, name) is None]
         if record.bill_month and record.provider != "KE":

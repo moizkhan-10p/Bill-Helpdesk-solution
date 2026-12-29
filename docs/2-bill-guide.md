@@ -79,7 +79,8 @@ Phone photos of paper bills, about 1080 × 1198 and 720 × 790 pixels, slightly 
 The layout is close to IESCO's. Differences:
 
 - Values are printed over the form and often **overlap the headings**: the tariff, the first row of the history table and the charges column. Values can also sit slightly above their row. Match by order, not only by position.
-- `Subsidies` may be blank, and there may be no FPA line at all.
+- `Subsidies` may be blank, and there may be no FPA line at all. Some LESCO bills do print `Total FPA`.
+- The meter photo carries its own numbers, date and time. None of them are amounts or late payment dates.
 - `Arrears` can be printed as `39411 / 2`. The number after the slash is months overdue, so arrears is 39411.
 - `CR` after an amount means credit: `54770CR` is −54770.
 - A blank payment cell means no payment is shown.

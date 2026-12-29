@@ -61,13 +61,42 @@ def without(bill_id, *months):
 
 
 def test_missing_history_months_are_named():
-    assert "doesn't show units for August 2025" in calculate("same_month_last_year", without(LESCO_BILL, "AUG 25")).text
-    assert "doesn't show units for January" in calculate("summer_winter", without(LESCO_BILL, "JAN 26")).text
-    assert "doesn't show units for last month (July 2026)" in calculate(
+    assert "can't read the units for August 2025 on this bill" in calculate("same_month_last_year", without(LESCO_BILL, "AUG 25")).text
+    assert "can't read units for January" in calculate("summer_winter", without(LESCO_BILL, "JAN 26")).text
+    assert "can't read the units for July 2026 on this bill, which is last month" in calculate(
         "same_units_as_last_month", without(LESCO_BILL, "JUL 26")).text
     text = calculate("next_month_units", without(LESCO_BILL, "JUL 26")).text
-    assert "One of the last three months isn't shown" in text and "May 2026, June 2026 and August 2026" in text
-    assert "because the bill doesn't show September 2025" in calculate("next_month_units", without(LESCO_BILL, "SEP 25")).text
+    assert "I can't read the units for July 2026 on this bill, so I used" in text and "May 2026, June 2026 and August 2026" in text
+    assert "because I can't read the units for September 2025 on this bill" in calculate("next_month_units", without(LESCO_BILL, "SEP 25")).text
+
+
+def test_unread_months_are_never_called_absent():
+    """A figure the reader missed may still be printed, so the answer must say it wasn't read."""
+    bill = without(LESCO_BILL, "FEB 26")
+    for name in ("highest_month", "average_units"):
+        text = calculate(name, bill).text
+        assert "couldn't read the units for February 2026" in text and "shown on the bill" not in text
+    assert "leaves out February 2026" in calculate("next_month_units", bill).text
+    paid = calculate("payment_record", bill).text
+    assert "months I could read" in paid and "couldn't read the bill amount for February 2026" in paid
+    budget = calculate("monthly_budget", bill).text
+    assert "couldn't read the bill amount for February 2026" in budget and "doesn't show" not in budget
+    assert "11 earlier bills I could read" in budget
+
+
+def test_a_month_the_form_does_not_cover_is_not_shown():
+    assert "the bill doesn't show units for January 2020" in calculate("compare_month", record(LESCO_BILL), "2020-01").text
+
+
+def test_a_possible_unread_fuel_adjustment_is_pointed_out():
+    text = calculate("fuel_adjustment", record(LESCO_BILL, payable_within_due_date="45,000")).text
+    assert "there may be one" in text and "PKR 88" in text and "doesn't show" not in text
+
+
+def test_unread_late_periods_are_not_given_a_date():
+    late = [{"period": None, "surcharge": s, "percent": None, "payable": p} for s, p in (("176", "45,088"), ("351", "45,263"))]
+    text = calculate("late_payment", record(LESCO_BILL, late_payment=late)).text
+    assert "Late period 1: PKR 176" in text and "late period 2: PKR 351" in text and "couldn't read the dates" in text
 
 
 def test_ties_name_every_month():
@@ -90,7 +119,7 @@ def test_all_paid_and_part_paid():
 def test_fuel_credit_and_missing_month():
     fuel = [{"label": "FCA", "month": None, "amount": "-90.50"}]
     text = calculate("fuel_adjustment", record(KE_BILL, fuel_adjustments=fuel)).text
-    assert "credit of PKR 90.50" in text and "doesn't show which month" in text
+    assert "credit of PKR 90.50" in text and "couldn't read which month" in text and text.count("month") == 1
 
 
 def test_late_surcharge_worked_out_from_totals():

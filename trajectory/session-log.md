@@ -55,3 +55,15 @@ cd /home/user && zip -qr $W/bill-helpdesk-update.zip bill-helpdesk/source/billde
 **Owner's prompt:** "create a launch.md file with step by step launch guide"
 
 **Done (Claude Code):** wrote `source/launch.md` and ran its commands. This showed that Windows lets two copies of the app share a port without an error, so an old copy could keep receiving bills. The app now refuses to start when the port already answers, with a test.
+
+## 29 December 2026: check against the guide, and reading fixes
+
+**Owner's prompts:** "Read the attached document and verify that the current implemented solution fulfil all required things", then "Fix the LESCO fuel, arrears and late-date bugs and misleading answers; no submission files yet"
+
+**Done (Claude Code), on branch `local-ocr`, not committed:** reading one more LESCO bill showed a missing fuel adjustment, blank arrears and a late date taken from the meter photo. All three were fixed in the general rules, and answers no longer say the bill leaves out a figure that wasn't read. The first version of the date fix lost dates on two training bills. Comparing the answers showed it (the score doesn't cover those dates), and it was corrected with a test. Training score unchanged: 89 of 90 Level 1 fields, 182 of 186 history cells.
+
+## 29 December 2026: simple typed questions
+
+**Owner's prompt:** "Fix typed questions. Answer simple questions such as tariff, arrears and units used; leaves the reading rules alone"
+
+**Done (Claude Code), not committed:** added calculators for facts printed on the bill and wording rules to reach them, with tests that questions the bill can't answer are still refused. No reading rule changed.

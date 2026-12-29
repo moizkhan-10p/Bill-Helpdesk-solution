@@ -125,6 +125,38 @@ def test_the_iesco_fuel_month_is_never_guessed():
     assert found.scores["fuel_adjustments[0].month"] == 0
 
 
+def test_numbers_in_the_meter_photo_are_not_taken_for_amounts():
+    """The photo stands right of the amounts, so its numbers can form the last column."""
+    page = slab_bill()
+    page.items += [at("Total FPA", 0.40, 0.55), ending("88", 0.70, 0.55), ending("1999", 0.755, 0.52), ending("77", 0.756, 0.58)]
+    r, _ = read(page)
+    assert (str(r.arrears), str(r.fuel_adjustments[0].amount)) == ("150", "88")
+
+
+def test_a_fuel_row_whose_amount_is_unreadable_is_marked():
+    page = slab_bill()
+    page.items.append(at("Total FPA", 0.40, 0.55))
+    r, found = read(page)
+    assert not r.fuel_adjustments and found.scores["fuel_adjustments.length"] == 0
+
+
+def relabelled(first, second, *more):
+    page = slab_bill()
+    names = {"Upto 30/01/21": first, "After 30/01/21": second}
+    page.items = [replace(i, text=names.get(i.text, i.text)) for i in page.items] + list(more)
+    return [step.period for step in read(page)[0].late_payment]
+
+
+def test_the_photo_date_is_never_the_end_of_a_late_period():
+    stamp = at("0012345678 16-01-2021 09:30:00", 0.70, 0.44)
+    assert relabelled("Till 30--AN", "After 30--AN", stamp) == [None, None]
+    assert relabelled("Till 30--AN", "After 30--AN", at("16-01-2021", 0.70, 0.44)) == [None, None]      # before the due date
+    assert relabelled("Till 30-JAN-21", "After 30--AN", stamp) == ["Up to 30-JAN-21", "After 30-JAN-21"]
+    assert relabelled("Upto 28/01/21", "After 28/01/21") == ["Up to 28/01/21", "After 28/01/21"]
+    assert relabelled("Till 12-FEB-21", "After 12-0") == ["Up to 12-FEB-21", "After 12-FEB-21"]        # both digits of the day
+    assert relabelled("30-JAN-21", "After", stamp) == ["Up to 30-JAN-21", "After 30-JAN-21"]
+
+
 def test_an_empty_page_gives_nothing():
     for provider in ("KE", "LESCO", "IESCO"):
         raw, found = extract(provider, Page([]), Page([]))

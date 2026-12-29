@@ -28,6 +28,10 @@ def percent(part: Decimal, whole: Decimal) -> str:
     return f"{one(abs(part) * 100 / whole)}%"
 
 
+def upper(text: str) -> str:
+    return text[0].upper() + text[1:]
+
+
 def join(*sentences) -> str:
     return " ".join(s for s in sentences if s)
 
@@ -134,6 +138,43 @@ class Bill:
     def latest12(self) -> dict[str, Decimal]:
         return dict(list(self.series.items())[-12:])
 
+    def _unread(self, field: str) -> list[str]:
+        """Months the form prints in its history, the 12 before this bill, whose figure is missing from the reading."""
+        if not self.month or not self.history:
+            return []
+        months = [shift_month(self.month, -i) for i in range(12, 0, -1)]
+        return [m for m in months if m not in self.history or getattr(self.history[m], field) is None]
+
+    @cached_property
+    def unread_units(self) -> list[str]:
+        return self._unread("units")
+
+    @cached_property
+    def unread_bills(self) -> list[str]:
+        return self._unread("bill")
+
+    @cached_property
+    def units_gap(self) -> str:
+        """A warning when months are left out, because a figure that wasn't read may still be on the bill."""
+        if not self.unread_units:
+            return ""
+        return f"I couldn't read the units for {named(self.unread_units)}, so check the bill image: this answer may change."
+
+    def no_units(self, *months: str) -> str:
+        """Why units are missing: not read, or for a month outside the 12 the bill covers, not shown."""
+        if all(m == self.month or m in self.unread_units for m in months):
+            return f"I can't read the units for {named(months)} on this bill"
+        return f"the bill doesn't show units for {named(months)}"
+
+    @cached_property
+    def unexplained(self) -> Decimal | None:
+        """LESCO and IESCO: what the amount payable holds besides the current bill and arrears."""
+        payable, bill, arrears = self.r.payable_within_due_date, self.r.current_bill, self.r.arrears
+        if self.r.provider == "KE" or None in (payable, bill, arrears):
+            return None
+        gap = payable - bill - arrears
+        return gap if abs(gap) > ROUNDING else None
+
     @cached_property
     def month_cost(self) -> tuple[Decimal, str] | None:
         """What this month alone costs without arrears, and how to describe it."""
@@ -173,13 +214,17 @@ class Bill:
         return unpaid if unpaid > ROUNDING else None
 
 
+def named(months) -> str:
+    return join_words([month_name(m) for m in months])
+
+
 def span(months) -> str:
     months = list(months)
     return f"{month_name(months[0])} to {month_name(months[-1])}"
 
 
 NO_HISTORY = "The bill doesn't show any monthly usage history I can read, so I can't answer this from the bill."
-NO_UNITS_NOW = "The bill doesn't show this month's units consumed, so I can't work this out from the bill."
+NO_UNITS_NOW = "I can't read this month's units consumed on the bill, so I can't work this out."
 
 
 # ---- Q1 to Q12 ----
@@ -196,7 +241,8 @@ def net_metering(b: Bill) -> Answer:
             text += (f" It shows a single meter reading, {fmt(reg.previous)} to {fmt(reg.current)}, "
                      f"for {fmt(b.units_now)} units.")
     if any(row.units is not None for row in b.r.history):
-        text += " No month in the usage history is negative."
+        text += (" No month I could read in the usage history is negative." if b.unread_units
+                 else " No month in the usage history is negative.")
     return Answer(text, "net_metering")
 
 
@@ -214,31 +260,35 @@ def highest_month(b: Bill) -> Answer:
     joint = "the joint highest usage" if " and " in names else "the highest usage"
     each = " each" if " and " in names else ""
     text = (f"{names} had {joint}, at {fmt(top)} units{each}. That is from the {len(table)} months "
-            f"{span(table)} shown on the bill.")
+            f"{span(table)} {'I could read' if b.unread_units else 'shown'} on the bill.")
     if in_history:
         older = [(m, u) for m, u in b.series.items() if m not in table]
         if older and older[-1][1] > top:
             month, units = older[-1]
             text += (f" If you also count {month_name(month)}, the oldest month on the chart, the highest is "
                      f"{month_name(month)} at {fmt(units)} units.")
-        return Answer(text, "highest_month")
+        return Answer(join(text, b.units_gap), "highest_month")
     if b.units_now is not None:
         text += f" This month ({b.this_month}) is {fmt(b.units_now)} units."
         other, other_top = _highest(b.latest12)
         if other != names:
             text += (f" If you count the 12 months ending with this bill instead, the highest is {other} "
                      f"at {fmt(other_top)} units.")
-    return Answer(join(text, b.note), "highest_month")
+    return Answer(join(text, b.units_gap, b.note), "highest_month")
 
 
 def fuel_adjustment(b: Bill) -> Answer:
     items = [f for f in b.r.fuel_adjustments if f.amount is not None]
     if not items:
+        if b.unexplained:
+            return Answer("I can't read a fuel adjustment (FPA or FCA) on this bill, but there may be one: the amount "
+                          f"payable differs by {money(abs(b.unexplained))} from the current bill plus arrears. Please "
+                          "check the bill image.", "fuel_adjustment")
         unlabelled = [line for line in b.r.charge_lines if line.type == "fpa" and line.amount is not None]
         if unlabelled:
             amounts = join_words([money(line.amount) for line in unlabelled])
-            return Answer(f"This bill includes a fuel adjustment of {amounts}. The bill doesn't show which month "
-                          "it is for.", "fuel_adjustment")
+            return Answer(f"This bill includes a fuel adjustment of {amounts}. I couldn't read which month "
+                          "it is for, so check the bill image.", "fuel_adjustment")
         text = ("The bill doesn't show a separate fuel adjustment (FPA or FCA) amount or month, so I can't tell "
                 "you how much it is.")
         if len([c for c in b.r.charge_lines if c.type != "subsidy"]) == 1 and b.r.charges_subtotal is not None:
@@ -253,12 +303,10 @@ def fuel_adjustment(b: Bill) -> Answer:
 
     text = f"This bill includes {join_words([describe(f) for f in items])}."
     if any(f.month is None for f in items):
-        text += " The month it is for couldn't be read from the bill, so check the bill image."
+        which = "which month it is for" if len(items) == 1 else "the month for every amount"
+        text += f" I couldn't read {which}, so check the bill image."
     if len(items) > 1:
         text += f" Together that is {money(sum(f.amount for f in items))}."
-    if any(f.month is None for f in items):
-        text += " The bill doesn't show which month the adjustment is for." if len(items) == 1 else \
-                " The bill doesn't show the month for every amount."
     earlier = [f for f in items if f.month and f.month != b.month]
     if earlier and b.month:
         if len(items) == 1:
@@ -303,8 +351,9 @@ def late_payment(b: Bill) -> Answer:
         return Answer(text, "late_payment")
 
     parts = []
-    for step, amount in zip(steps, amounts):
-        period = spell_dates(step.period) if step.period else "After the due date"
+    for number, (step, amount) in enumerate(zip(steps, amounts), 1):
+        period = (spell_dates(step.period) if step.period else f"Late period {number}" if len(steps) > 1
+                  else "After the due date")
         if parts:
             period = period[0].lower() + period[1:]
         if amount is None:
@@ -319,6 +368,8 @@ def late_payment(b: Bill) -> Answer:
     text = f"{start}, a late payment surcharge is added. {'; '.join(parts)}."
     if len(steps) > 1:
         text += " Only one of these applies, depending on when you pay."
+        if any(not step.period for step in steps):
+            text += " I couldn't read the dates of these periods, so check the bill image."
     return Answer(text, "late_payment")
 
 
@@ -342,7 +393,7 @@ def compare_month(b: Bill, month: str | None = None, name: str = "compare_month"
         return Answer(f"{b.this_month} is the month this bill is for, at {fmt(b.units_now)} units.", name)
     then = b.series.get(month)
     if then is None:
-        return Answer(f"I can't compare them, because the bill doesn't show units for {month_name(month)}. "
+        return Answer(f"I can't compare them, because {b.no_units(month)}. "
                       f"This month ({b.this_month}) is {fmt(b.units_now)} units.", name)
     gap = b.units_now - then
     lead = ("Yes, you are using more." if gap > 0 else "No, you are using less." if gap < 0
@@ -367,8 +418,9 @@ def average_units(b: Bill) -> Answer:
             f"{span(b.previous)} ({fmt(total)} units ÷ {count}).")
     if average < 0:
         text += " A negative average means you sent more to the grid than you used."
+    text = join(text, b.units_gap)
     if b.units_now is None:
-        return Answer(join(text, "The bill doesn't show this month's units, so I can't compare this month."),
+        return Answer(join(text, "I can't read this month's units on the bill, so I can't compare this month."),
                       "average_units")
     gap = b.units_now - average
     if gap == 0:
@@ -404,7 +456,7 @@ def summer_winter(b: Bill) -> Answer:
     (summer, no_summer), (winter, no_winter) = _season(b, 6), _season(b, 12)
     if no_summer or no_winter:
         names = join_words([MONTHS[n - 1] for n in no_summer + no_winter])
-        return Answer(join(f"I can't compare summer with winter, because the bill doesn't show units for {names}.",
+        return Answer(join(f"I can't compare summer with winter, because I can't read units for {names} on the bill.",
                            b.note), "summer_winter")
 
     def total(months):
@@ -492,15 +544,17 @@ def _payments_from_list(b: Bill) -> Answer:
 
 def payment_record(b: Bill) -> Answer:
     rows = [row for row in b.r.history if row.bill is not None and row.month != b.month]
+    unread = b.unread_bills
+    gap = f"I couldn't read the bill amount for {named(unread)}, so check the bill image." if unread else ""
     if not rows:
         return _payments_from_list(b)
     count = len(rows)
     if all(row.bill <= 0 for row in rows) and not any(row.payment for row in rows):
         first, last = rows[0], rows[-1]
-        text = (f"No payments are shown for the {count} months on the bill, but none were due. Every month's bill is "
+        text = (f"No payments are shown for the {count} months {'I could read' if unread else 'on the bill'}, but none were due. Every month's bill is "
                 f"a credit, from {money(first.bill)} in {month_name(first.month)} to {money(last.bill)} in "
                 f"{month_name(last.month)}.")
-        return Answer(join(text, _closing_balance(b) if b.dues else ""), "payment_record")
+        return Answer(join(text, gap, _closing_balance(b) if b.dues else ""), "payment_record")
 
     def is_paid(row):
         return row.bill <= 0 or (row.payment is not None and row.payment >= row.bill - ROUNDING)
@@ -511,9 +565,10 @@ def payment_record(b: Bill) -> Answer:
     over = [row for row in rows if row.bill > 0 and row.payment and row.payment - row.bill > ROUNDING]
 
     if len(paid) == count:
-        text = [f"Yes. All {count} months on the bill show a full payment."]
+        text = [f"Yes, for the {count} months I could read. All show a full payment." if unread
+                else f"Yes. All {count} months on the bill show a full payment."]
     else:
-        text = [f"No, not every month. {len(paid)} of the {count} months "
+        text = [f"No, not every month. {len(paid)} of the {count} months {'I could read ' if unread else ''}"
                 f"{'shows' if len(paid) == 1 else 'show'} a full payment."]
     if unpaid:
         text.append("No payment is shown for " + join_words(
@@ -534,6 +589,7 @@ def payment_record(b: Bill) -> Answer:
         text.append("You paid more than that month's bill in " + join_words(
             [f"{month_name(r.month)} ({money(r.payment)} against {money(r.bill)})" for r in over]) + ".")
     text.append(_closing_balance(b) or "This bill shows no arrears, so nothing is outstanding from those months.")
+    text += [gap] if gap else []
     return Answer(" ".join(text), "payment_record")
 
 
@@ -541,16 +597,17 @@ def _last_three(b: Bill) -> tuple[list[str], str]:
     """The three latest months with units, and a warning if they don't run together."""
     months = list(b.series)[-3:]
     if len(months) == 3 and shift_month(months[0], 2) != months[2]:
-        return months, "One of the last three months isn't shown on the bill, so I used the latest three that are."
+        lost = [m for m in (shift_month(months[2], -2), shift_month(months[2], -1)) if m not in b.series]
+        return months, f"{upper(b.no_units(*lost))}, so I used the latest three I could read."
     if b.month and months and months[-1] != b.month:
-        return months, f"The bill doesn't show units for {b.this_month}, so I used the latest months that are shown."
+        return months, f"{upper(b.no_units(b.month))}, so I used the latest months I could read."
     return months, ""
 
 
 def recent_trend(b: Bill) -> Answer:
     months, gap_note = _last_three(b)
     if len(months) < 3:
-        return Answer("The bill doesn't show units for three months, so I can't describe a trend.", "recent_trend")
+        return Answer("I can't read units for three months on the bill, so I can't describe a trend.", "recent_trend")
     first, middle, last = (b.series[m] for m in months)
     change = last - first
     if first < middle < last:
@@ -595,7 +652,7 @@ def next_month_units(b: Bill) -> Answer:
     last_year = b.series.get(shift_month(target, -12))
     if last_year is None:
         text = (f"Roughly {fmt(recent, 0)} units in {month_name(target)}. This is an estimate, taken from your average "
-                f"for the last {label} {working}, because the bill doesn't show {month_name(shift_month(target, -12))}.")
+                f"for the last {label} {working}, because {b.no_units(shift_month(target, -12))}.")
     else:
         low, high = sorted([last_year, recent])
         text = (f"Roughly {fmt((last_year + recent) / 2, 0)} units in {month_name(target)}. This is an estimate, halfway "
@@ -603,6 +660,9 @@ def next_month_units(b: Bill) -> Answer:
                 f"average for the last {label} {working}. A likely range is {fmt(low, 0)} to {fmt(high, 0)}.")
     latest = b.latest12
     text += f" Your {len(latest)}-month average is {one(sum(latest.values()) / len(latest))} units."
+    others = [m for m in b.unread_units if m in map(lambda i: shift_month(b.month, -i), range(3, 11))]
+    if others:
+        text += f" That average leaves out {named(others)}, which I couldn't read."
     return Answer(join(text, gap_note, b.note), name, True)
 
 
@@ -627,7 +687,7 @@ def monthly_budget(b: Bill) -> Answer:
     payable = b.r.payable_within_due_date
     if rows and all(row.bill <= 0 for row in rows) and payable is not None and payable < 0:
         text = ("On this bill's figures you don't need to set money aside. Your account has been in credit every month "
-                f"shown, and the credit is now {money(-payable)}, compared with {money(-rows[0].bill)} in "
+                f"{'I could read' if b.unread_bills else 'shown'}, and the credit is now {money(-payable)}, compared with {money(-rows[0].bill)} in "
                 f"{month_name(rows[0].month)}.")
         if cost and cost > 0:
             text += (f" This month alone cost {money(cost)}, so as an estimate the credit would cover about "
@@ -647,14 +707,16 @@ def monthly_budget(b: Bill) -> Answer:
         return Answer(f"I can't put a reliable figure on it. Over the {count} months shown you sent as much solar power to "
                       "the grid as you used, or more, and the bill doesn't show the rate for that credit.", name)
     monthly = units * b.unit_cost / count
-    text = (f"About {rupees(monthly)} a month. This is an estimate, because the bill doesn't show 12 months of bill "
-            f"amounts. You used {fmt(units)} units over {count} months ({span(latest)}), and this month's cost works out "
+    reason = (f"I couldn't read the bill amount for {named(b.unread_bills)}" if rows and b.unread_bills
+              else "the bill doesn't show 12 months of bill amounts")
+    text = (f"About {rupees(monthly)} a month. This is an estimate, because {reason}. "
+            f"You used {fmt(units)} units over {count} months ({span(latest)}), and this month's cost works out "
             f"at {money(b.unit_cost)} per unit ({b.month_cost[1]} ÷ {fmt(b.units_now)} units). That gives about "
             f"{rupees(monthly * 12)} a year.")
     bills = [p.billed_amount for p in b.r.payments if p.billed_amount is not None] or [row.bill for row in rows]
     if bills:
         average = (sum(bills) + cost) / (len(bills) + 1)
-        text += (f" For comparison, this bill and the {len(bills)} earlier bill{'s' if len(bills) != 1 else ''} it lists "
+        text += (f" For comparison, this bill and the {len(bills)} earlier bill{'s' if len(bills) != 1 else ''} {'I could read' if rows and b.unread_bills else 'it lists'} "
                  f"average {rupees(average)}.")
     balance = b.r.outstanding_balance
     credit = -balance if balance is not None and balance < -ROUNDING else b.credit
@@ -673,7 +735,7 @@ def same_units_as_last_month(b: Bill) -> Answer:
     last = shift_month(b.month, -1)
     units = b.series.get(last)
     if units is None:
-        text = f"I can't estimate it, because the bill doesn't show units for last month ({month_name(last)})."
+        text = f"I can't estimate it, because {b.no_units(last)}, which is last month."
         if b.month_cost:
             text += (f" If you meant the month just billed, {b.this_month}, the same units would cost about "
                      f"{money(b.month_cost[0])}.")
@@ -768,6 +830,190 @@ def why_high(b: Bill) -> Answer:
     return Answer(join(*text, b.note), "why_high")
 
 
+# ---- facts printed on the bill ----
+
+def tariff(b: Bill) -> Answer:
+    if not b.r.tariff:
+        return Answer("I couldn't read the tariff code on this bill, so check the bill image.", "tariff")
+    return Answer(f"The tariff code printed on this bill is {b.r.tariff}.", "tariff")
+
+
+def sanctioned_load(b: Bill) -> Answer:
+    if b.r.sanctioned_load is None:
+        return Answer("I couldn't read the sanctioned load on this bill, so check the bill image.", "sanctioned_load")
+    return Answer(f"Your sanctioned load is {fmt(b.r.sanctioned_load)} kW.", "sanctioned_load")
+
+
+def bill_dates(b: Bill) -> Answer:
+    known = [(b.r.reading_date, "the meter was read on"), (b.r.issue_date, "the bill was issued on"),
+             (b.r.due_date, "payment is due by")]
+    text = f"This bill is for {b.this_month}." if b.month else "I couldn't read the month this bill is for."
+    if found := [f"{words} {date_name(day)}" for day, words in known if day]:
+        text += f" {upper(join_words(found))}."
+    names = [name for (day, _), name in zip(known, ("reading date", "issue date", "due date")) if not day]
+    if names:
+        text += f" I couldn't read the {join_words(names)}, so check the bill image."
+    return Answer(text, "bill_dates")
+
+
+def meter_readings(b: Bill) -> Answer:
+    def row(reg):
+        before, now = (fmt(v) if v is not None else "not read" for v in (reg.previous, reg.current))
+        text = f"previous {before}, current {now}"
+        if reg.multiplying_factor not in (None, 1):
+            text += f", multiplying factor {fmt(reg.multiplying_factor)}"
+        return text + (f", {fmt(reg.units)} units" if reg.units is not None else "")
+
+    registers = b.r.registers
+    if not registers:
+        return Answer("I couldn't read the meter readings on this bill, so check the bill image.", "meter_readings")
+    when = f" The meter was read on {date_name(b.r.reading_date)}." if b.r.reading_date else ""
+    if len(registers) == 1:
+        return Answer(f"Your meter readings are: {row(registers[0])}.{when}", "meter_readings")
+    listed = "; ".join(f"{reg.label or f'row {i}'}: {row(reg)}" for i, reg in enumerate(registers, 1))
+    return Answer(f"The bill prints {len(registers)} meter rows. {upper(listed)}.{when}", "meter_readings")
+
+
+def units_used(b: Bill, month: str | None = None) -> Answer:
+    if month and month != b.month:
+        if month not in b.series:
+            return Answer(f"{upper(b.no_units(month))}.", "units_used")
+        text = f"{month_name(month)} was {fmt(b.series[month])} units."
+        if b.units_now is not None and b.month:
+            text += f" This month ({b.this_month}) is {fmt(b.units_now)} units."
+        return Answer(join(text, b.note), "units_used")
+    if b.units_now is None:
+        return Answer(NO_UNITS_NOW, "units_used")
+    text = f"You used {fmt(b.units_now)} units in {b.this_month}."
+    if b.is_net_units or b.net_reasons:
+        text = f"Your units for {b.this_month} are {fmt(b.units_now)}."
+    before = shift_month(b.month, -1) if b.month else None
+    if before in b.series:
+        text += f" The month before, {month_name(before)}, was {fmt(b.series[before])} units."
+    return Answer(join(text, b.note), "units_used")
+
+
+def arrears(b: Bill) -> Answer:
+    amount = b.r.arrears
+    if amount is None:
+        text = "I couldn't read an arrears figure on this bill, so check the bill image."
+    elif b.dues:
+        text = f"Yes. This bill carries {money(amount)} of unpaid dues from earlier bills."
+        if b.r.payable_within_due_date is not None:
+            text += f" The amount payable is {money(b.r.payable_within_due_date)}."
+    elif b.credit:
+        text = f"No arrears are due. Your account has a credit of {money(b.credit)} from earlier bills."
+    else:
+        text = f"No. The bill shows {money(amount)} carried forward from earlier bills"
+        text += ", so there are no arrears." if amount == 0 else ", which is only rounding, so there are no arrears."
+    return Answer(text, "arrears")
+
+
+def current_bill(b: Bill) -> Answer:
+    bill, charges, taxes = b.r.current_bill, b.r.charges_subtotal, b.r.taxes_subtotal
+    if bill is None:
+        text = "I couldn't read this month's bill amount, so check the bill image."
+    else:
+        text = f"The current bill for {b.this_month} is {money(bill)}."
+        if charges is not None and taxes is not None:
+            text += f" The bill shows {money(charges)} in charges and {money(taxes)} in taxes."
+        outside = fuel_outside_charges(b.r)
+        if outside is not None:
+            text += f" A fuel adjustment of {money(outside)} is added separately."
+    return Answer(join(text, amount_due(b).text), "current_bill")
+
+
+def month_bill(b: Bill, month: str | None = None) -> Answer:
+    """What an earlier month was billed and paid."""
+    name = "month_bill"
+    if not month and not b.month:
+        return Answer("The bill's month couldn't be read, so I can't tell which month came before it.", name)
+    month = month or shift_month(b.month, -1)
+    if month == b.month:
+        return Answer(current_bill(b).text, name)
+    row = b.history.get(month)
+    listed = next((p for p in b.r.payments if p.billed_month == month), None)
+    billed = row.bill if row and row.bill is not None else listed.billed_amount if listed else None
+    if billed is None:
+        # K-Electric prints bill amounts only in its short payment list, so there a gap isn't a misreading.
+        if b.r.provider != "KE" and month in b.unread_bills:
+            return Answer(f"I couldn't read the bill amount for {month_name(month)}, so check the bill image.", name)
+        return Answer(f"The bill doesn't show an amount for {month_name(month)}.", name)
+    paid, day = (listed.payment, listed.pay_date) if listed else (row.payment, None)
+    text = f"The bill for {month_name(month)} was {money(billed)}."
+    if day and day[:7] < month:                     # an older payment is printed beside it
+        paid = None
+    if paid:
+        text += f" A payment of {money(paid)}{f' on {date_name(day)}' if day else ''} is shown for it."
+    elif billed > 0:
+        text += " No payment is shown for it."
+    elif billed < 0:
+        text += " That is a credit, so nothing was due."
+    return Answer(text, name)
+
+
+def _listed(lines) -> str:
+    return join_words([f"{line.label} {money(line.amount) if line.amount is not None else '(amount not read)'}"
+                       for line in lines])
+
+
+def taxes(b: Bill) -> Answer:
+    total, bill = b.r.taxes_subtotal, b.r.current_bill
+    text = f"Taxes on this bill come to {money(total)}" if total is not None else "I couldn't read the tax total"
+    if total is not None and bill and bill > 0:
+        text += f", which is {percent(total, bill)} of the current bill of {money(bill)}"
+    text += "."
+    if b.r.tax_lines:
+        text += f" The bill lists {_listed(b.r.tax_lines)}."
+    elif total is not None:
+        text += " The bill prints one combined amount, with no breakdown."
+    return Answer(text, "taxes")
+
+
+def charges(b: Bill) -> Answer:
+    total = b.r.charges_subtotal
+    text = f"Charges before taxes come to {money(total)}." if total is not None else "I couldn't read the charges total."
+    if b.r.charge_lines:
+        text += f" The bill lists {_listed(b.r.charge_lines)}."
+    outside = fuel_outside_charges(b.r)
+    if outside is not None:
+        text += f" A fuel adjustment of {money(outside)} is printed separately."
+    return Answer(text, "charges")
+
+
+def _one_line(name: str, words: str, kind: str, tax: bool = False):
+    """A calculator for one kind of charge or tax line."""
+    def answer(b: Bill) -> Answer:
+        lines = [line for line in (b.r.tax_lines if tax else b.r.charge_lines) if line.type == kind]
+        if not lines:
+            text = f"I can't find a separate {words} on this bill."
+            total = b.r.taxes_subtotal if tax else b.r.charges_subtotal
+            if total is not None:
+                text += f" It shows {money(total)} in {'taxes' if tax else 'charges before taxes'} in total."
+            return Answer(text, name)
+        text = f"The bill shows {_listed(lines)}."
+        if len(lines) > 1 and all(line.amount is not None for line in lines):
+            text += f" Together that is {money(sum(line.amount for line in lines))}."
+        if kind == "subsidy":
+            text += " A subsidy lowers the bill, so it is shown as a minus."
+        return Answer(text, name)
+    return answer
+
+
+# name: (words for it, the line's type, whether it is a tax)
+ONE_LINE = {
+    "fixed_charges": ("fixed charge", "fixed", False),
+    "energy_charges": ("energy charge", "energy", False),
+    "quarterly_adjustment": ("quarterly adjustment", "quarterly_adjustment", False),
+    "additional_surcharge": ("additional surcharge", "surcharge", False),
+    "meter_rent": ("meter rent", "meter_rent", False),
+    "subsidy": ("subsidy", "subsidy", False),
+    "sales_tax": ("sales tax (GST)", "gst", True),
+    "electricity_duty": ("electricity duty", "electricity_duty", True),
+    "income_tax": ("income tax", "income_tax", True),
+    "municipal_tax": ("municipal tax", "municipal_tax", True),
+}
+
 # name: (function, what it answers). The descriptions are shown to the model when it chooses.
 CALCULATORS = {
     "net_metering": (net_metering, "Is this a net-metered (solar) or standard connection"),
@@ -787,7 +1033,19 @@ CALCULATORS = {
     "compare_month": (compare_month, "Units this month against one named month"),
     "why_high": (why_high, "Why the bill is high: arrears, usage, largest charges and taxes"),
     "amount_due": (amount_due, "How much to pay and by when"),
+    "tariff": (tariff, "The tariff code"),
+    "sanctioned_load": (sanctioned_load, "The sanctioned load"),
+    "bill_dates": (bill_dates, "The bill's month, and its reading, issue and due dates"),
+    "meter_readings": (meter_readings, "Previous and current meter readings"),
+    "units_used": (units_used, "Units used this month"),
+    "arrears": (arrears, "Arrears or credit from earlier bills"),
+    "current_bill": (current_bill, "This month's bill amount"),
+    "month_bill": (month_bill, "What one named earlier month was billed and paid"),
+    "taxes": (taxes, "The tax total and each tax"),
+    "charges": (charges, "The charges total and each charge"),
+    **{name: (_one_line(name, *about), f"Only the {about[0]}") for name, about in ONE_LINE.items()},
 }
+MONTH_AWARE = {"compare_month", "month_bill", "units_used"}         # these also take the month a question names
 
 STANDARD_QUESTIONS = {
     "Q1": ("net_metering", "Is this a net-metered (solar) connection or a standard connection? How did you tell?"),
@@ -812,4 +1070,4 @@ STANDARD_QUESTIONS = {
 
 def calculate(name: str, record: BillRecord, month: str | None = None) -> Answer:
     function = CALCULATORS[name][0]
-    return function(Bill(record), month) if name == "compare_month" else function(Bill(record))
+    return function(Bill(record), month) if name in MONTH_AWARE else function(Bill(record))
