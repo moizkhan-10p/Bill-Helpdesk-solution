@@ -200,6 +200,7 @@ Known traps from `docs/2-bill-guide.md` to handle and test: values overlapping h
 | `billdesk/extract/geometry.py` | Rows, headings, neighbours, table columns |
 | `billdesk/extract/ke.py` | K-Electric rules |
 | `billdesk/extract/lesco_iesco.py` | LESCO and IESCO rules |
+| `billdesk/extract/itemised.py` | LESCO's itemised form, with three columns of charges |
 | `billdesk/layout.py` | Straighten, merge enlarged parts, detect the provider |
 | `billdesk/local_reader.py` | Runs the passes, saves results, returns `Reading` |
 | `tests/test_extract_*.py`, `tests/test_local_reader.py` | See 9.10 |

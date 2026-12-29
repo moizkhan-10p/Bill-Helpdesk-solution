@@ -80,3 +80,8 @@ Add one line per choice made during the build: date, choice, reason.
 - 2026-12-29: The month of the IESCO fuel adjustment is printed only in Urdu, which neither tested model could read. Local mode leaves it blank and marks it, and the answer to question 3 says so.
 - 2026-12-29: `score` also reports how many wrong or blank values are marked for staff to check.
 - 2026-12-29: After the gate the owner chose "Use local. I make local the default, update the README, and keep Gemini selectable". This replaces P5 (remove Gemini).
+- 2026-12-29: LESCO and IESCO amounts on the right are taken from the column that fits the printed rows, not the last column, because numbers in the meter photo can stand further right.
+- 2026-12-29: The end of a late period must be printed as such and fall after the due date. Otherwise it stays blank and is marked, and the answer says the dates couldn't be read.
+- 2026-12-29: Answers say "I couldn't read" for a month inside the 12 the form prints, and "the bill doesn't show" only for one outside them.
+- 2026-12-29: Simple typed questions (tariff, arrears, units used and similar) are answered by code from the printed values. If the question names another month, the answer says which bill the fact is from.
+- 2026-12-29: LESCO's itemised form has its own rules, chosen by the printed headings. A blank arrears box there is null, not 0.

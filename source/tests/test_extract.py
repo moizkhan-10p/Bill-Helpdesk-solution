@@ -125,6 +125,38 @@ def test_the_iesco_fuel_month_is_never_guessed():
     assert found.scores["fuel_adjustments[0].month"] == 0
 
 
+def test_numbers_in_the_meter_photo_are_not_taken_for_amounts():
+    """The photo stands right of the amounts, so its numbers can form the last column."""
+    page = slab_bill()
+    page.items += [at("Total FPA", 0.40, 0.55), ending("88", 0.70, 0.55), ending("1999", 0.755, 0.52), ending("77", 0.756, 0.58)]
+    r, _ = read(page)
+    assert (str(r.arrears), str(r.fuel_adjustments[0].amount)) == ("150", "88")
+
+
+def test_a_fuel_row_whose_amount_is_unreadable_is_marked():
+    page = slab_bill()
+    page.items.append(at("Total FPA", 0.40, 0.55))
+    r, found = read(page)
+    assert not r.fuel_adjustments and found.scores["fuel_adjustments.length"] == 0
+
+
+def relabelled(first, second, *more):
+    page = slab_bill()
+    names = {"Upto 30/01/21": first, "After 30/01/21": second}
+    page.items = [replace(i, text=names.get(i.text, i.text)) for i in page.items] + list(more)
+    return [step.period for step in read(page)[0].late_payment]
+
+
+def test_the_photo_date_is_never_the_end_of_a_late_period():
+    stamp = at("0012345678 16-01-2021 09:30:00", 0.70, 0.44)
+    assert relabelled("Till 30--AN", "After 30--AN", stamp) == [None, None]
+    assert relabelled("Till 30--AN", "After 30--AN", at("16-01-2021", 0.70, 0.44)) == [None, None]      # before the due date
+    assert relabelled("Till 30-JAN-21", "After 30--AN", stamp) == ["Up to 30-JAN-21", "After 30-JAN-21"]
+    assert relabelled("Upto 28/01/21", "After 28/01/21") == ["Up to 28/01/21", "After 28/01/21"]
+    assert relabelled("Till 12-FEB-21", "After 12-0") == ["Up to 12-FEB-21", "After 12-FEB-21"]        # both digits of the day
+    assert relabelled("30-JAN-21", "After", stamp) == ["Up to 30-JAN-21", "After 30-JAN-21"]
+
+
 def test_an_empty_page_gives_nothing():
     for provider in ("KE", "LESCO", "IESCO"):
         raw, found = extract(provider, Page([]), Page([]))
@@ -216,3 +248,102 @@ def test_charges_are_found_when_their_title_is_unreadable():
 def test_found_records_nothing_for_a_missing_value():
     found = Found()
     assert found.take("arrears", None) is None and not found.scores
+
+
+# The itemised LESCO form, with company charges, government charges and total charges side by side
+
+def itemised_bill(**changed):
+    """An invented bill for April 2021. changed replaces the amount printed beside a label, or removes it with None."""
+    company = {"UNITS CONSUMED": "120", "COST OF ELECTRICITY": "1,200.5", "METER RENT": None, "SERVICE RENT": None,
+               "FUEL PRICE ADJUSTMENT": "80.40", "F.C SURCHARGE": "50.25", "QUARTERLY TARIFF ADJUSTMENT": "-20.15",
+               "FIXED CHARGES": "300", "TOTAL": "1611.00"}
+    govt = {"ELECTRICITY DUTY": "18.5", "GST": "270", "INCOME TAX": None, "EXTRA TAX": None, "FURTHER TAX": None,
+            "RS TAX": None, "GST ON FPA": "14", "ED ON FPA": "1.20", "TOTAL": "303.70"}
+    summary = {"ARREAR / AGE": None, "CURRENT BILL": "1,914.70", "INSTALLMENT": None, "SUBSIDIES": None,
+               "TOTAL FPA": "95.6", "PAYABLE WITHIN DUE DATE": "2010", "L.P.SURCHARGE": None}
+    items = [at("S. LOAD", 0.38, 0.095, 0.425), at("3", 0.413, 0.115), at("TARIFF", 0.17, 0.097, 0.21), at("B-9c(77)", 0.17, 0.116),
+             at("BILL MONTH", 0.50, 0.098, 0.585), at("APR 21", 0.517, 0.115), at("Reading Date", 0.59, 0.098, 0.69),
+             at("14 APR 21", 0.60, 0.115), at("ISSUE DATE", 0.70, 0.098, 0.80), at("19 APR 21", 0.715, 0.115),
+             at("DUE DATE", 0.835, 0.099, 0.898), at("28 APR 21", 0.855, 0.115),
+             at("PREVIOUS", 0.17, 0.325, 0.23), at("PRESENT", 0.27, 0.325, 0.33), at("UNITS", 0.415, 0.325, 0.48),
+             at("4000", 0.18, 0.342), at("4120", 0.285, 0.342), at("1", 0.37, 0.342), at("120", 0.435, 0.342),
+             at("FPA FEB-21 @ 0.67", 0.05, 0.398), at("MONTH", 0.505, 0.228), at("UNITS", 0.589, 0.228, 0.631),
+             at("LESCO CHARGES", 0.07, 0.445, 0.217), at("GOVT. CHARGES", 0.345, 0.445, 0.59),
+             at("TOTAL CHARGES", 0.67, 0.445, 0.81)]
+    for rows_, left, right in ((company, 0.045, 0.334), (govt, 0.34, 0.585), (summary, 0.598, 0.953)):
+        for i, (label, amount) in enumerate(rows_.items()):
+            y = 0.465 + 0.018 * i
+            items.append(at(label, left, y))
+            amount = changed.get(label, amount)
+            if amount:
+                items.append(ending(amount, right, y))
+    items += [at("PAYABLE AFTER DUE DATE", 0.598, 0.591), at("60", 0.85, 0.573), at("120", 0.92, 0.573),
+              at("Upto 03/05/21", 0.80, 0.590, 0.87), at("After 03/05/21", 0.88, 0.590, 0.95),
+              at("2070", 0.84, 0.604), at("2130", 0.915, 0.604)]
+    for i, name in enumerate(["APR-20", "MAY-20", "JUN-20"]):
+        y = 0.24 + 0.012 * i
+        items += [at(name, 0.503, y), at(str(100 + i), 0.617, y, 0.648), at(f"1,{200 + i}", 0.709, y, 0.751),
+                  at(f"1,{300 + i}", 0.917, y, 0.959)]
+    return Page(items)
+
+
+def test_the_itemised_form():
+    r, found = read(itemised_bill())
+    assert (r.bill_month, r.reading_date, r.issue_date, r.due_date) == ("2021-04", "2021-04-14", "2021-04-19", "2021-04-28")
+    assert (str(r.sanctioned_load), r.tariff, str(r.units_consumed)) == ("3", "B-9c(77)", "120")
+    assert [(c.type, str(c.amount)) for c in r.charge_lines] == [
+        ("energy", "1200.5"), ("fpa", "80.40"), ("surcharge", "50.25"), ("quarterly_adjustment", "-20.15"), ("fixed", "300")]
+    assert [(t.type, str(t.amount)) for t in r.tax_lines] == [
+        ("electricity_duty", "18.5"), ("gst", "270"), ("gst", "14"), ("electricity_duty", "1.20")]
+    assert [str(v) for v in (r.charges_subtotal, r.taxes_subtotal, r.current_bill, r.payable_within_due_date)] \
+        == ["1611.00", "303.70", "1914.70", "2010"]
+    assert [(str(s.surcharge), str(s.payable)) for s in r.late_payment] == [("60", "2070"), ("120", "2130")]
+    assert [(h.month, int(h.units), int(h.bill), int(h.payment)) for h in r.history] == [
+        ("2020-04", 100, 1200, 1300), ("2020-05", 101, 1201, 1301), ("2020-06", 102, 1202, 1302)]
+    assert [(f.month, str(f.amount)) for f in r.fuel_adjustments] == [("2021-02", "80.40")]
+
+
+def test_blank_boxes_on_the_itemised_form_stay_blank():
+    r, _ = read(itemised_bill(TOTAL=None, **{"CURRENT BILL": None}))
+    assert (r.arrears, r.charges_subtotal, r.taxes_subtotal, r.current_bill) == (None, None, None, None)
+    assert str(r.payable_within_due_date) == "2010"
+
+
+def test_arrears_and_a_subsidy_on_the_itemised_form():
+    r, _ = read(itemised_bill(**{"ARREAR / AGE": "450", "SUBSIDIES": "-75"}))
+    assert str(r.arrears) == "450"
+    assert [(c.type, str(c.amount)) for c in r.charge_lines][-1] == ("subsidy", "-75")
+
+
+def test_history_months_whose_year_is_a_separate_piece():
+    page = slab_bill()
+    split = []
+    for i in page.items:
+        if i.text in MONTHS:
+            split += [at(i.text[:3], i.left, i.y, i.left + 0.03), at(i.text[4:], i.left + 0.035, i.y, i.left + 0.055)]
+        else:
+            split.append(i)
+    assert [h.month for h in read(Page(split))[0].history] == [f"2020-{n:02d}" for n in range(1, 13)]
+    assert [h.month for h in read(page)[0].history] == [f"2020-{n:02d}" for n in range(1, 13)]
+
+
+def test_a_fuel_amount_in_the_same_piece_as_its_label():
+    page = slab_bill()
+    page.items.append(at("Total FPA:12.34", 0.40, 0.53))
+    r, _ = read(page, "IESCO")
+    assert [str(f.amount) for f in r.fuel_adjustments] == ["12.34"]
+
+
+def test_payments_are_found_when_the_halves_figures_stand_closer_than_their_months():
+    page = slab_bill()
+    page.items = [replace(i, left=i.left - 0.03, right=i.right - 0.03)
+                  if 0.63 < i.y < 0.73 and i.left > 0.45 and i.text.isdigit() else i for i in page.items]
+    r, _ = read(page)
+    assert [(h.month, int(h.units), int(h.bill), int(h.payment)) for h in r.history] \
+        == [(f"2020-{i + 1:02d}", 100 + i, 2000 + i, 3000 + i) for i in range(12)]
+
+
+def test_the_itemised_months_cost_includes_the_fuel_adjustment():
+    from billdesk.calculators import Bill
+    r, _ = read(itemised_bill(**{"PAYABLE WITHIN DUE DATE": "1915", "CURRENT BILL": "1,819.10"}))
+    assert str(Bill(r).month_cost[0]) == "1915"

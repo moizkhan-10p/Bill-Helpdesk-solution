@@ -131,6 +131,10 @@ KE payment list:
 | `compare_month` | Units now against one named month |
 | `why_high` | Amount payable, how much is arrears, usage against last month and last year, three largest charges, taxes |
 | `amount_due` | Amount, due date, arrears included |
+| `tariff`, `sanctioned_load`, `bill_dates`, `meter_readings`, `arrears`, `current_bill` | That fact as printed, or that it couldn't be read |
+| `units_used`, `month_bill` | Units, or the amount billed and paid, for this month or a named one |
+| `taxes`, `charges` | The total and each printed line |
+| `fixed_charges`, `sales_tax` and the other single lines | That line, or that no separate one is printed, with the total |
 
 ## 5.6 Prompts
 

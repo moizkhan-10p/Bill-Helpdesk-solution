@@ -107,7 +107,7 @@ Local reading uses no prompts. The prompts for the optional Gemini mode are in `
 - **Each bill is read two or three times**, as a whole page and enlarged. If the readings differ, the majority wins and an enlarged look at that spot can break a tie. Without a majority the value is `null`. Anything unclear is marked for staff to check.
 - **No bill is written into the code.** A test fails if an amount, reading or date from a labelled bill appears in it.
 - **Copy, don't correct.** A total that doesn't add up is reported by the bill check and never changed.
-- **Typed questions** go to a calculator when the wording is clear. Otherwise the app says it can't confirm the answer. In Gemini mode the model picks the calculators, and text it writes itself is rejected if it contains a number that isn't on the bill.
+- **Typed questions** go to a calculator when the wording is clear, including simple facts such as tariff, arrears, taxes and units used. Otherwise the app says it can't confirm the answer. In Gemini mode the model picks the calculators, and text it writes itself is rejected if it contains a number that isn't on the bill.
 - **Saved readings** make reruns quick and repeatable. They hold the bill's values, never the page's full text.
 - **Private by default.** The app answers only this computer. Images and cases stay in `DATA_DIR`, and deleting a case removes both.
 
@@ -129,7 +129,8 @@ The rules were written using these same five bills, so expect a lower score on n
 
 - The reading rules know the printed forms of K-Electric, LESCO and IESCO as they were in 2026. A redesigned form needs new rules.
 - Text printed over other text, common on LESCO bills, may be left blank.
-- The month of an IESCO fuel adjustment is printed only in Urdu and is left blank.
+- The month of a LESCO or IESCO "Total FPA" is left blank. On the IESCO training bill it is printed only in Urdu, which the OCR models can't read.
+- An answer says when a month or date couldn't be read. It doesn't say the bill leaves it out.
 - Values that are correct but were hard to read are also marked for checking, about 4 to 11 on each training bill.
 - Outlining a value on the image can miss overlapping or tilted text.
 - Urdu replies and free interpretation of typed questions are available only in Gemini mode. The Urdu reply is machine translated: its numbers are checked, its wording isn't.

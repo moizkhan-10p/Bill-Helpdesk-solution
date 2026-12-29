@@ -79,7 +79,8 @@ Phone photos of paper bills, about 1080 × 1198 and 720 × 790 pixels, slightly 
 The layout is close to IESCO's. Differences:
 
 - Values are printed over the form and often **overlap the headings**: the tariff, the first row of the history table and the charges column. Values can also sit slightly above their row. Match by order, not only by position.
-- `Subsidies` may be blank, and there may be no FPA line at all.
+- `Subsidies` may be blank, and there may be no FPA line at all. Some LESCO bills do print `Total FPA`.
+- The meter photo carries its own numbers, date and time. None of them are amounts or late payment dates.
 - `Arrears` can be printed as `39411 / 2`. The number after the slash is months overdue, so arrears is 39411.
 - `CR` after an amount means credit: `54770CR` is −54770.
 - A blank payment cell means no payment is shown.
@@ -91,6 +92,16 @@ Net-metered LESCO bills:
 - There are four unlabelled meter rows. We take them as used off-peak, used peak, exported off-peak and exported peak. That is an assumption, so answers that use it must say so.
 - History units are net and can be negative. Bill amounts are the running credit.
 - `PAYABLE AFTER DUE DATE` can say `NOT TO BE PAID`. Level 1 value: `null`.
+
+### The itemised LESCO form
+
+Some LESCO bills use a different form, recognised by the headings `GOVT. CHARGES` and `TOTAL CHARGES`:
+
+- Company charges, government charges (taxes) and total charges stand in three columns, each line with its own amount, so Level 1 can list every charge and tax.
+- `ARREAR / AGE` can be blank. Level 1 value: `null`.
+- `CURRENT BILL` leaves out the fuel adjustment and its taxes, which are printed together as `TOTAL FPA`. So total charges + total taxes can be more than the current bill. Copy what is printed.
+- The late payment amounts stand under `Upto` and `After` dates.
+- The history is one table with a printed month on each row.
 
 ## 2.4 Private details still visible
 

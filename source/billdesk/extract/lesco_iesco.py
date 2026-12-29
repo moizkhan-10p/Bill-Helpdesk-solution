@@ -5,12 +5,14 @@ from dataclasses import replace
 from statistics import median
 
 from ..parsing import parse_date, parse_month, shift_month
-from .geometry import (Found, Item, Page, columns, date, heading, headings, in_order, money, month, month_letters,
+from .geometry import (Found, Item, Page, after, columns, date, heading, headings, in_order, money, month, month_letters,
                        number, rows, shaped, which)
 
 ROWS_EACH_SIDE = 6              # the form prints 12 months, six in each half
 TARIFF = re.compile(r"(?<![A-Za-z0-9])[A-Z]-\d{1,2}[A-Za-z]?\s?\(\d{2,3}\)\s?[A-Z]?(?![A-Za-z0-9])")
 MONTH_LABEL = re.compile(r"\s*([A-Za-z0158]{3}\s?[\-']?\s?\d{2})(?!\d)")
+# The end of the first late period, alone or after "Till", "Upto" or "After". Nothing else may stand beside it.
+LATE_DAY = re.compile(r"(?:[A-Za-z][A-Za-z1 ]{1,6}?)?(\d{1,2}[/\-][A-Za-z0-9]{2,3}[/\-](?:\d{4}|\d{2}))[\s.:]*")
 LEFT_LABELS = ["Total Electricity Charges", "Subsidies", "Net Electricity Charges", "Taxes", "Current Bill"]
 
 
@@ -39,7 +41,7 @@ def read(provider: str, page: Page, found: Found) -> dict:
     data["units_consumed"] = one["units"] if one else None
     if one and one["units"]:
         found.scores["units_consumed"] = found.scores["registers[0].units"]
-    data.update(_due_box(page, found))
+    data.update(_due_box(page, found, parse_date(data["due_date"])))
     data.update(_charges(provider, page, found))
     phrase = "NET METERING CONNECTION"
     data["net_metering_words"] = [phrase] if headings(page, phrase, whole=True) else []
@@ -130,7 +132,7 @@ def _not_an_amount(text: str) -> str | None:
     return "NOT TO BE PAID" if headings(Page([Item(text, 0, 0, 1, 1)]), "NOT TO BE PAID", whole=True) else None
 
 
-def _due_box(page: Page, found: Found) -> dict:
+def _due_box(page: Page, found: Found, due_date: str | None) -> dict:
     head = heading(page.within(left=0.6, bottom=0.6), "Payable Within")
     if head is None:
         return {"payable_within_due_date": None, "late_payment": []}
@@ -150,7 +152,7 @@ def _due_box(page: Page, found: Found) -> dict:
     pairs["payable"] = [i for i in amounts if first + 0.03 < i.y - head.y < first + 0.085]
     middle = _middle(pairs, box, head)
     late = []
-    days = _late_day(page, box)
+    days = _late_day(page, box, due_date)
     for side, wording in ((0, "Up to"), (1, "After")):
         path, step = f"late_payment[{side}]", {}
         for name, items in pairs.items():
@@ -172,13 +174,17 @@ def _middle(pairs: dict, box: Page, head: Item) -> float:
     return (head.right + 1.0) / 2
 
 
-def _late_day(page: Page, box: Page) -> str | None:
-    """The day that ends the first late period. Both columns, and the payment slip, print the same day."""
+def _late_day(page: Page, box: Page, due_date: str | None) -> str | None:
+    """The day that ends the first late period. Both columns, and the payment slip, print the same day.
+
+    The meter photo beside the box carries its own date and time. A late period can't end by the due date, so a
+    day that isn't after it belongs to something else."""
     for area in (box, page.within(left=0.6, top=0.85)):
         for item in area.items:
-            for m in re.finditer(r"\d{1,2}[/\-][A-Za-z0-9]{2,3}[/\-]\d{2,4}", month_letters(item.text)):
-                if parse_date(m[0]) and re.search(r"[\-/]\d{2}(?:\d{2})?$", m[0]):
-                    return m[0]
+            m = LATE_DAY.fullmatch(month_letters(item.text.strip()))
+            day = parse_date(m[1]) if m else None
+            if day and (due_date is None or day > due_date):
+                return m[1]
     return None
 
 
@@ -190,13 +196,21 @@ def _figures(area: Page, least: int = 1) -> list[Item]:
     return sorted(max(groups, key=lambda g: (len(g) >= least, g[0].right), default=[]), key=lambda i: i.y)
 
 
+def _right_figures(area: Page, labels: list[Item], moved: float, pitch: float) -> list[Item]:
+    """The aligned amounts beside the right-hand labels. Numbers in the meter photo can stand further right, so
+    the column is the one with a figure on the most of these rows, not simply the last."""
+    groups = columns(shaped(area.items, money), 0.018, edge=lambda i: i.right)
+    return max(groups, key=lambda g: (sum(_on_row(g, label, moved, pitch) is not None for label in labels), len(g),
+                                      g[0].right), default=[])
+
+
 def _charges(provider: str, page: Page, found: Found) -> dict:
     data = {"charge_lines": [], "charges_subtotal": None, "taxes_subtotal": None, "current_bill": None,
             "arrears": None, "fuel_adjustments": []}
     title = heading(page, "Bill Charges Breakdown")
     end = heading(page, "Bill History", whole=True) or heading(page, "Grand Total")
     start = title.top - 0.005 if title else meter.bottom if (meter := heading(page, "Previous Reading")) else None
-    if provider == "IESCO":                       # LESCO's form has no such row
+    if provider == "IESCO":                       # always printed there, and only on some LESCO bills
         found.scores["fuel_adjustments.length"] = 0.0       # until the row has been read
     if start is None or end is None:
         return data
@@ -226,12 +240,16 @@ def _charges(provider: str, page: Page, found: Found) -> dict:
 
     # The right half slips by the same distance as the left.
     moved = median(column[v].y - labels[i] for i, v in matched.items()) if matched else 0.0
-    right = _figures(area.within(left=edge + 0.08, right=0.76)) if arrears else []
-    data["arrears"] = found.take("arrears", _on_row(right, arrears, moved, pitch))
     fuel = heading(area.within(left=0.3), "Total FPA", whole=True)
-    amount = _on_row(right, fuel, moved, pitch)
+    named = [label for label in (arrears, fuel) if label]
+    right = _right_figures(area.within(left=edge + 0.08, right=0.76), named, moved, pitch) if arrears else []
+    data["arrears"] = found.take("arrears", _on_row(right, arrears, moved, pitch))
+    # Some bills print the amount in the same piece as its label.
+    amount = _on_row(right, fuel, moved, pitch) or after(area.within(left=0.3), "Total FPA", r"-?[\d,]+(?:\.\d{1,2})?(?!\S)")
     if amount:
         found.scores.pop("fuel_adjustments.length", None)
+    elif fuel:
+        found.scores["fuel_adjustments.length"] = 0.0       # the row is there, but its amount wasn't read
     if amount and re.search(r"[1-9]", amount.text):
         data["fuel_adjustments"] = [{"label": "Total FPA", "month": None,
                                      "amount": found.take("fuel_adjustments[0].amount", amount)}]
@@ -248,12 +266,28 @@ def _on_row(figures: list[Item], label: Item | None, moved: float, pitch: float)
 
 # ---- history ----
 
+def _joined_labels(items: list[Item]) -> list[Item]:
+    """Items with 'Jan' and '20' side by side made into one 'Jan 20'."""
+    years = [i for i in items if re.fullmatch(r"\d{2}", i.text)]
+    result, used = [], []
+    for item in items:
+        year = next((y for y in years if re.fullmatch(r"[A-Za-z0158]{3,4}", item.text) and re.search(r"[A-Za-z]", item.text)
+                     and -0.004 < y.left - item.right < 0.02 and abs(y.y - item.y) < 0.004), None)
+        if year:
+            used.append(year)
+            item = Item(f"{item.text} {year.text}", item.left, item.top, year.right, year.bottom, min(item.score, year.score))
+        result.append(item)
+    return [i for i in result if not any(i is y for y in used)]
+
+
 def _split_label(items: list[Item]) -> tuple[list[Item], list[Item]]:
     """Month labels, and everything else as separate words."""
     labels, words = [], []
-    for item in items:
+    for item in _joined_labels(items):
         if m := re.match(r"(?i)units(?=\d)", item.text):      # a figure printed over its heading
             item = item.part(m.end(), len(item.text))
+        elif m := re.fullmatch(r"(?i)(\d{1,4})u?nits", item.text):
+            item = item.part(*m.span(1))
         m = MONTH_LABEL.match(item.text)
         if m and parse_month(month_letters(m[1])):
             labels.append(item.part(*m.span(1)))
@@ -284,6 +318,7 @@ def _history(page: Page, bill_month: str | None, found: Found) -> list[dict]:
         side = int(item.left > begin[1] - 0.005)
         if item.left > begin[side] + 0.9 * width and item.x < begin[side] + shift + 0.02:
             halves[side].append(item)
+    shift = _figures_shift(halves, shift)
     places = _columns_of_both(halves, shift)
     lines = _line_places(rows(labels + halves[0] + halves[1], 0.007))
     if not places or len(lines) < 2:
@@ -314,6 +349,14 @@ def _line_places(groups: list[list[Item]]) -> list[float]:
         if len(sure) < ROWS_EACH_SIDE:
             sure += [y for y in single if abs(y - edge - step) < 0.25 * pitch][:1]
     return sorted(sure)
+
+
+def _figures_shift(halves: list[list[Item]], shift: float) -> float:
+    """How far apart the two halves' figures stand. Overprinted figures can be nearer together than the month names."""
+    first = [next((median(i.x for i in g) for g in columns(half, 0.03) if len(g) >= 3), None) for half in halves]
+    if None in first or abs(first[1] - first[0] - shift) > 0.045:       # further out is another column
+        return shift
+    return first[1] - first[0]
 
 
 def _columns_of_both(halves: list[list[Item]], shift: float) -> dict[str, float]:
