@@ -67,3 +67,9 @@ cd /home/user && zip -qr $W/bill-helpdesk-update.zip bill-helpdesk/source/billde
 **Owner's prompt:** "Fix typed questions. Answer simple questions such as tariff, arrears and units used; leaves the reading rules alone"
 
 **Done (Claude Code), not committed:** added calculators for facts printed on the bill and wording rules to reach them, with tests that questions the bill can't answer are still refused. No reading rule changed.
+
+## 29 December 2026: first run on the test bills
+
+**Owner's prompts:** "where to add these bills?", then "I have added the files"
+
+**Done (Claude Code), not committed:** the first run passed the format check but read two bills poorly. One was a LESCO form with a layout the rules didn't know, and one IESCO bill had history labels split in two and a fuel amount printed in the same piece as its label. Both were fixed with general rules and tests on invented bills. No rule depends on a bill's name or values, and the CSV files were only ever written by the program.

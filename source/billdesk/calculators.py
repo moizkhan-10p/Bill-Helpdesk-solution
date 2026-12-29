@@ -182,6 +182,12 @@ class Bill:
         if bill is None:
             return None
         outside = fuel_outside_charges(self.r)
+        charges, taxes, due = self.r.charges_subtotal, self.r.taxes_subtotal, self.r.payable_within_due_date
+        if outside is None and None not in (charges, taxes, due):
+            # LESCO's itemised form lists the fuel adjustment among the charges but leaves it out of the current bill.
+            due -= self.r.arrears or 0
+            if charges + taxes - bill > ROUNDING and abs(due - charges - taxes) <= ROUNDING:
+                return due, f"{money(due)} (charges {money(charges)} plus taxes {money(taxes)})"
         if outside is None:
             return bill, f"the current bill of {money(bill)}"
         cost = bill + outside

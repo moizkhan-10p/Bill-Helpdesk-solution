@@ -22,7 +22,7 @@ from .parsing import parse_amount, parse_date, parse_month, shift_month
 log = logging.getLogger(__name__)
 
 # Raise this whenever a rule, model or pass changes, so that saved readings made the old way aren't reused.
-RULES_VERSION = 2
+RULES_VERSION = 4
 
 # (model, rows, columns): a quick look at the whole page, then enlarged halves, then the whole page again with
 # the more accurate reader. Halves run the full width, because a cut down the middle would split the tables.

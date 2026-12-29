@@ -93,6 +93,16 @@ Net-metered LESCO bills:
 - History units are net and can be negative. Bill amounts are the running credit.
 - `PAYABLE AFTER DUE DATE` can say `NOT TO BE PAID`. Level 1 value: `null`.
 
+### The itemised LESCO form
+
+Some LESCO bills use a different form, recognised by the headings `GOVT. CHARGES` and `TOTAL CHARGES`:
+
+- Company charges, government charges (taxes) and total charges stand in three columns, each line with its own amount, so Level 1 can list every charge and tax.
+- `ARREAR / AGE` can be blank. Level 1 value: `null`.
+- `CURRENT BILL` leaves out the fuel adjustment and its taxes, which are printed together as `TOTAL FPA`. So total charges + total taxes can be more than the current bill. Copy what is printed.
+- The late payment amounts stand under `Upto` and `After` dates.
+- The history is one table with a printed month on each row.
+
 ## 2.4 Private details still visible
 
 | Where | What |

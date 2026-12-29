@@ -5,7 +5,7 @@ from dataclasses import replace
 from statistics import median
 
 from ..parsing import parse_date, parse_month, shift_month
-from .geometry import (Found, Item, Page, columns, date, heading, headings, in_order, money, month, month_letters,
+from .geometry import (Found, Item, Page, after, columns, date, heading, headings, in_order, money, month, month_letters,
                        number, rows, shaped, which)
 
 ROWS_EACH_SIDE = 6              # the form prints 12 months, six in each half
@@ -244,7 +244,8 @@ def _charges(provider: str, page: Page, found: Found) -> dict:
     named = [label for label in (arrears, fuel) if label]
     right = _right_figures(area.within(left=edge + 0.08, right=0.76), named, moved, pitch) if arrears else []
     data["arrears"] = found.take("arrears", _on_row(right, arrears, moved, pitch))
-    amount = _on_row(right, fuel, moved, pitch)
+    # Some bills print the amount in the same piece as its label.
+    amount = _on_row(right, fuel, moved, pitch) or after(area.within(left=0.3), "Total FPA", r"-?[\d,]+(?:\.\d{1,2})?(?!\S)")
     if amount:
         found.scores.pop("fuel_adjustments.length", None)
     elif fuel:
@@ -265,12 +266,28 @@ def _on_row(figures: list[Item], label: Item | None, moved: float, pitch: float)
 
 # ---- history ----
 
+def _joined_labels(items: list[Item]) -> list[Item]:
+    """Items with 'Jan' and '20' side by side made into one 'Jan 20'."""
+    years = [i for i in items if re.fullmatch(r"\d{2}", i.text)]
+    result, used = [], []
+    for item in items:
+        year = next((y for y in years if re.fullmatch(r"[A-Za-z0158]{3,4}", item.text) and re.search(r"[A-Za-z]", item.text)
+                     and -0.004 < y.left - item.right < 0.02 and abs(y.y - item.y) < 0.004), None)
+        if year:
+            used.append(year)
+            item = Item(f"{item.text} {year.text}", item.left, item.top, year.right, year.bottom, min(item.score, year.score))
+        result.append(item)
+    return [i for i in result if not any(i is y for y in used)]
+
+
 def _split_label(items: list[Item]) -> tuple[list[Item], list[Item]]:
     """Month labels, and everything else as separate words."""
     labels, words = [], []
-    for item in items:
+    for item in _joined_labels(items):
         if m := re.match(r"(?i)units(?=\d)", item.text):      # a figure printed over its heading
             item = item.part(m.end(), len(item.text))
+        elif m := re.fullmatch(r"(?i)(\d{1,4})u?nits", item.text):
+            item = item.part(*m.span(1))
         m = MONTH_LABEL.match(item.text)
         if m and parse_month(month_letters(m[1])):
             labels.append(item.part(*m.span(1)))
@@ -301,6 +318,7 @@ def _history(page: Page, bill_month: str | None, found: Found) -> list[dict]:
         side = int(item.left > begin[1] - 0.005)
         if item.left > begin[side] + 0.9 * width and item.x < begin[side] + shift + 0.02:
             halves[side].append(item)
+    shift = _figures_shift(halves, shift)
     places = _columns_of_both(halves, shift)
     lines = _line_places(rows(labels + halves[0] + halves[1], 0.007))
     if not places or len(lines) < 2:
@@ -331,6 +349,14 @@ def _line_places(groups: list[list[Item]]) -> list[float]:
         if len(sure) < ROWS_EACH_SIDE:
             sure += [y for y in single if abs(y - edge - step) < 0.25 * pitch][:1]
     return sorted(sure)
+
+
+def _figures_shift(halves: list[list[Item]], shift: float) -> float:
+    """How far apart the two halves' figures stand. Overprinted figures can be nearer together than the month names."""
+    first = [next((median(i.x for i in g) for g in columns(half, 0.03) if len(g) >= 3), None) for half in halves]
+    if None in first or abs(first[1] - first[0] - shift) > 0.045:       # further out is another column
+        return shift
+    return first[1] - first[0]
 
 
 def _columns_of_both(halves: list[list[Item]], shift: float) -> dict[str, float]:

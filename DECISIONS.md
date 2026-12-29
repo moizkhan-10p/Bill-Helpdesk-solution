@@ -84,3 +84,4 @@ Add one line per choice made during the build: date, choice, reason.
 - 2026-12-29: The end of a late period must be printed as such and fall after the due date. Otherwise it stays blank and is marked, and the answer says the dates couldn't be read.
 - 2026-12-29: Answers say "I couldn't read" for a month inside the 12 the form prints, and "the bill doesn't show" only for one outside them.
 - 2026-12-29: Simple typed questions (tariff, arrears, units used and similar) are answered by code from the printed values. If the question names another month, the answer says which bill the fact is from.
+- 2026-12-29: LESCO's itemised form has its own rules, chosen by the printed headings. A blank arrears box there is null, not 0.
