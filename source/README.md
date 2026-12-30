@@ -101,6 +101,8 @@ In `.env`, set `MODEL_PROVIDER=gemini` and put a free key from <https://aistudio
 
 Local reading uses no prompts. The prompts for the optional Gemini mode are in `billdesk/prompts.py`.
 
+Chat and session history can be found in `trajectory\sessions-chat`
+
 ## Design decisions
 
 - **The model reads, code does the rest.** OCR gives text and its position on the page. Rules for each provider's printed form (`billdesk/extract/`) decide which text is which field. Parsing, checks, all 120 answers and all arithmetic are plain Python with `Decimal`.
